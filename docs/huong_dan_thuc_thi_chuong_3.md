@@ -104,7 +104,7 @@ ORDER BY table_name;
 
 ## 🔬 PHẦN 3: ĐI SÂU THỰC NGHIỆM 3 ĐỢT DỮ LIỆU (DEEP DIVE STAGE 6)
 
-Đây là trọng tâm của toàn bộ hệ thống. Ta sẽ không dùng `verify_v2.py` (vốn là một script bọc tự động) mà sẽ tự tay nạp từng đợt, kiểm tra trước và sau từng bước để bạch hóa hoàn toàn cách dữ liệu di chuyển.
+Đây là trọng tâm của toàn bộ hệ thống. Ta sẽ không chỉ chạy bộ kiểm thử tự động `scripts/verify.py` mà sẽ tự tay nạp từng đợt, kiểm tra trước và sau từng bước để bạch hóa hoàn toàn cách dữ liệu di chuyển.
 
 ```
                   LUỒNG ĐỐI SOÁT DỮ LIỆU TỪ NGUỒN SANG KHO
