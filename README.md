@@ -2,7 +2,7 @@
 
 [![Warehouse checks](https://github.com/TamDaE2k5/data_warehouse_4_e-learning/actions/workflows/smoke.yml/badge.svg)](https://github.com/TamDaE2k5/data_warehouse_4_e-learning/actions/workflows/smoke.yml)
 
-**Project môn Kho dữ liệu (`DAE1408`)** — Xây dựng hệ thống kho dữ liệu phân tích cho nền tảng học trực tuyến (*E-Learning*) theo kiến trúc phân tầng **PostgreSQL (OLTP & Staging/Silver/Quarantine) → ClickHouse (Gold OLAP) → Streamlit Dashboard**.
+**Project môn Kho dữ liệu (`DAE1408`)** — Xây dựng hệ thống kho dữ liệu phân tích cho nền tảng học trực tuyến (*E-Learning*) theo mô hình phân tầng từ **PostgreSQL (OLTP và vùng đệm Staging/Silver/Quarantine)** sang **ClickHouse (Kho phân tích Gold)** và hiển thị qua **Streamlit Dashboard**.
 
 ---
 
@@ -13,12 +13,11 @@
 3. [Định hướng & Trọng tâm kỹ thuật của Project](#3-định-hướng--trọng-tâm-kỹ-thuật-của-project)
 4. [Kiến trúc hệ thống & Dòng chảy dữ liệu](#4-kiến-trúc-hệ-thống--dòng-chảy-dữ-liệu)
 5. [Mô hình hóa dữ liệu đa chiều (Galaxy Schema & SCD Type 2)](#5-mô-hình-hóa-dữ-liệu-đa-chiều-galaxy-schema--scd-type-2)
-6. [Cơ chế chịu lỗi, bảo toàn chất lượng & tính bất biến của Pipeline](#6-cơ-chế-chịu-lỗi-bảo-toàn-chất-lượng--tính-bất-biến-của-pipeline)
+6. [Cơ chế chịu lỗi & Đảm bảo độ tin cậy của Pipeline](#6-cơ-chế-chịu-lỗi--đảm-bảo-độ-tin-cậy-của-pipeline)
 7. [Khai thác phân tích (7 truy vấn Q1–Q7, 10 báo cáo R01–R10 & Dashboard)](#7-khai-thác-phân-tích-7-truy-vấn-q1q7-10-báo-cáo-r01r10--dashboard)
-8. [Thực nghiệm kiểm thử Pipeline & Benchmark hiệu năng (ClickHouse vs PostgreSQL)](#8-thực-nghiệm-kiểm-thử-pipeline--benchmark-hiệu-năng-clickhouse-vs-postgresql)
+8. [Thực nghiệm kiểm thử Pipeline & Đo kiểm hiệu năng (ClickHouse vs PostgreSQL)](#8-thực-nghiệm-kiểm-thử-pipeline--đo-kiểm-hiệu-năng-clickhouse-vs-postgresql)
 9. [Hướng dẫn cài đặt và chạy](#9-hướng-dẫn-cài-đặt-và-chạy)
 10. [Cấu trúc mã nguồn](#10-cấu-trúc-mã-nguồn)
-11. [Tài liệu tham khảo & Kiểm chứng](#11-tài-liệu-tham-khảo--kiểm-chứng)
 
 ---
 
@@ -42,130 +41,133 @@
 | :---: | :--- | :---: | :--- | :---: |
 | 1 | **Chu Minh Đạt** | `B23DCKD011` | Thực hiện mô hình hóa dữ liệu đa chiều (Galaxy Schema, SCD Type 2) | 100% |
 | 2 | **Nguyễn Hoàng Long** | `B23DCKD039` | Xây dựng nền tảng hạ tầng (Infra Docker, PostgreSQL, ClickHouse) | 100% |
-| 3 | **Nghiêm Đình Tâm** | `B23DCKD059` | Phát triển đường ống dữ liệu (Pipeline ETL, Watermark, Quarantine) | 100% |
+| 3 | **Nghiêm Đình Tâm** | `B23DCKD059` | Phát triển pipeline ETL (Watermark, Quarantine) | 100% |
 | 4 | **Nguyễn Đình Ước** | `B23DCKD079` | Kiểm thử vận hành hệ thống và thực hiện đo kiểm benchmark hiệu năng | 100% |
 
 ---
 
 ## 3. Định hướng & Trọng tâm kỹ thuật của Project
 
-Project được nhóm thiết kế và triển khai theo định hướng **Data Engineering & Dimensional Modeling**:
+Khi xây dựng Project này, nhóm chọn đi sâu vào **góc nhìn kỹ thuật xây dựng pipeline** kết hợp với **kiến thức mô hình hóa dữ liệu của môn học**, thay vì đặt trọng tâm vào việc phân tích dữ liệu trả lời thật nhiều câu hỏi kinh doanh:
 
-- **Trọng tâm kỹ thuật đường ống dữ liệu (Pipeline-First):** Thay vì chỉ dừng ở mức nạp dữ liệu một lần rồi vẽ biểu đồ, nhóm tập trung giải quyết bài toán xây dựng một **đường ống ETL có độ chịu lỗi cao, bất biến (*idempotent*), phân tách quyền nghiêm ngặt và đáng tin cậy**:
-  - Cách ly quyền truy cập nguồn tác nghiệp (`learning_reader` chỉ đọc `READ ONLY`) với tầng xử lý (`learning_stage`).
-  - Theo dõi thay đổi an toàn bằng *Transactional Change Journal* và cặp mốc *Watermark* kết hợp ngưỡng giao dịch an toàn (`safe_xid`) để xử lý *late commit* (giao dịch mở lâu hoàn tất trễ).
-  - Phòng thủ sai lệch cấu trúc (*Schema Drift*) bằng hợp đồng cột tường minh và ép kiểu an toàn.
-  - Cách ly dữ liệu bẩn vào vùng **Quarantine** dưới dạng JSON nguyên bản (không làm sập pipeline, giữ lại bản sạch gần nhất nếu cập nhật lỗi).
-  - Khóa phân tán **PostgreSQL Advisory Lock** chống chạy chồng chéo, dựng kho bóng **Shadow Build (`gold_build`)**, kiểm soát đầu ra bằng **123 kiểm tra Fail-Closed** (đối soát doanh thu sai lệch 0 VND, toàn vẹn SCD Type 2, fingerprint toàn cột), và cơ chế **Recoverable Publication** khôi phục trạng thái nếu quá trình hoán đổi bảng bị ngắt đột ngột.
-- **Vận dụng bài bản kiến thức mô hình hóa dữ liệu của môn học:** Thiết kế **Galaxy Schema** gồm 4 bảng sự kiện giữ đúng độ mịn (*grain*) độc lập kết nối qua 7 bảng chiều dùng chung (*Conformed Dimensions*), kỹ thuật khoan chéo **Fact-to-Fact Drill Across** chống nhân bản doanh thu, **SCD Type 2** cho chiều học viên kết hợp tìm kiếm nhị phân **`ASOF JOIN`**, và xử lý cập nhật tiến trình học tập trên kho cột bằng **`ReplacingMergeTree`**.
-- **Góc nhìn khai thác & trả lời câu hỏi dữ liệu:** Vì toàn bộ dữ liệu thực nghiệm (~5,72 triệu dòng giai đoạn 2022–2024) được nhóm tự sinh tổng hợp (*synthetic data*) để kiểm chứng kỹ thuật quy mô lớn, các kết luận mang tính "insight kinh doanh" rút ra từ dữ liệu giả lập sẽ ít mang giá trị thực tế bằng dữ liệu doanh nghiệp thật. Tuy nhiên, nhóm **không bỏ qua phần khai thác dữ liệu**: hệ thống vẫn triển khai và giải quyết trọn vẹn **7 câu truy vấn chiến lược từ `Q1` đến `Q7`** như đã trình bày ở Chương 3 của báo cáo, cùng bộ **10 báo cáo SQL (`R01–R10`)** và **Streamlit Dashboard 6 trang** để kiểm chứng tính chính xác của mô hình đa chiều và đối chuẩn hiệu năng giữa ClickHouse và PostgreSQL.
+- **Vì sao nhóm ưu tiên độ chịu lỗi và độ tin cậy của pipeline?**  
+  Trong thực tế vận hành kho dữ liệu, việc kéo được dữ liệu sang bảng phân tích chỉ mới là bước đầu; phần khó và dễ gây sai sót nhất là làm sao để pipeline chạy lại nhiều lần vẫn ra đúng một kết quả duy nhất, không bị sập khi dữ liệu đầu vào có lỗi, không bị kẹt khi hai tiến trình chạy trùng nhau và không làm lệch số liệu tài chính. Vì vậy, nhóm tập trung cài đặt các cơ chế bảo vệ xuyên suốt pipeline:
+  - Dùng **Watermark** để chỉ trích xuất phần dữ liệu mới phát sinh hoặc mới cập nhật, đồng thời xử lý được các giao dịch mở lâu nhưng hoàn tất muộn mà không làm sót bản ghi.
+  - Dùng **Schema Guard** để kiểm tra cấu trúc cột và ép kiểu an toàn ngay từ đầu vào, tránh trường hợp nguồn đổi cột hoặc nhập sai kiểu dữ liệu làm hỏng cả mẻ nạp.
+  - Dùng vùng **Quarantine** để tách riêng các bản ghi lỗi (kèm dữ liệu gốc và lý do lỗi) cho người vận hành kiểm tra lại, giúp các bản ghi sạch còn lại vẫn đi vào kho bình thường; nếu một bản ghi sạch trước đó bị sửa thành lỗi thì hệ thống vẫn giữ lại bản sạch gần nhất.
+  - Dùng khóa **Advisory Lock** để chặn hai tiến trình nạp chạy chồng chéo lên nhau, dựng dữ liệu mới trên một vùng tạm trước khi hoán đổi sang kho chính thức, bắt buộc vượt qua **123 bước kiểm tra tự động** (từ số dòng, khóa ngoại, lịch sử học viên đến đối soát doanh thu lệch 0 đồng) và hỗ trợ khôi phục lại trạng thái an toàn nếu bị ngắt điện hoặc dừng ngang giữa chừng.
+- **Kết hợp với kiến thức mô hình hóa dữ liệu đa chiều:**  
+  Dữ liệu từ 11 bảng giao dịch chuẩn hóa được tổ chức lại theo mô hình **Galaxy Schema** (4 bảng sự kiện tách riêng theo từng mức chi tiết và 7 bảng chiều dùng chung), tránh việc nối trực tiếp nhiều bảng sự kiện gây nhân bản số liệu doanh thu. Lịch sử thay đổi hạng gói và nơi ở của học viên được lưu theo **SCD Type 2** và ghép nối đúng mốc thời gian bằng `ASOF JOIN`, còn tiến trình ghi danh thay đổi theo thời gian được xử lý gọn trên ClickHouse nhờ `ReplacingMergeTree`.
+- **Về góc nhìn khai thác dữ liệu và trả lời câu hỏi nghiệp vụ:**  
+  Do toàn bộ tập dữ liệu (~5,72 triệu dòng giai đoạn 2022–2024) là do nhóm tự sinh giả lập để phục vụ việc dựng pipeline và kiểm tra hiệu năng ở quy mô lớn, nên các nhận xét rút ra từ dữ liệu giả lập sẽ ít có giá trị kinh doanh thực tế bằng dữ liệu thật của doanh nghiệp. Dù vậy, nhóm vẫn không bỏ qua phần khai thác: hệ thống vẫn trả lời đầy đủ **7 câu hỏi phân tích từ `Q1` đến `Q7` ở Chương 3 trong báo cáo**, đi kèm **10 báo cáo SQL (`R01–R10`)** và **Streamlit Dashboard 6 trang** để kiểm chứng mô hình dữ liệu hoạt động đúng và đo tốc độ truy vấn giữa ClickHouse với PostgreSQL.
 
 ---
 
 ## 4. Kiến trúc hệ thống & Dòng chảy dữ liệu
 
-Hệ thống đóng gói hoàn toàn trên Docker Compose với 2 máy chủ cơ sở dữ liệu (**PostgreSQL 16.6** và **ClickHouse 24.8.14.39**), bộ điều phối **Python 3.12 Runner** và giao diện **Streamlit Dashboard**.
+Toàn bộ hệ thống chạy cục bộ bằng Docker Compose với hai hệ quản trị cơ sở dữ liệu (**PostgreSQL 16.6** và **ClickHouse 24.8.14.39**), một container Python để chạy pipeline/kiểm thử và một container Streamlit để hiển thị giao diện phân tích.
 
-| Tầng dữ liệu | Vị trí lưu trữ | Vai trò kỹ thuật |
+| Tầng dữ liệu | Nơi lưu trữ | Nhiệm vụ chính |
 |---|---|---|
-| **Nguồn tác nghiệp (OLTP)** | PostgreSQL `learning_oltp.oltp` | 11 bảng chuẩn hóa 3NF, lưu giao dịch gốc & bảng nhật ký thay đổi `oltp.change_journal` |
-| **Tầng kiểm dịch (Quarantine)** | PostgreSQL `dwh_staging.quarantine` | Lưu bản ghi vi phạm hợp đồng dữ liệu kèm mã lỗi, lý do và `raw_payload` JSON |
-| **Tầng làm sạch (Silver)** | PostgreSQL `dwh_staging.silver` | Dữ liệu đã ép kiểu, chuẩn hóa, khử trùng lặp theo khóa nguồn |
-| **Tầng điều phối (Control)** | PostgreSQL `dwh_staging.staging` | Quản lý `etl_watermarks`, `source_revisions`, `pending_changes`, `tombstones`, `publication_plan` |
-| **Kho ứng viên (Shadow Build)** | ClickHouse `gold_build` | Dựng mô hình Galaxy Schema và chạy 123 kiểm tra Fail-Closed trước khi công bố |
-| **Kho phục vụ (Gold DW)** | ClickHouse `gold` | 4 Fact + 7 Dimension + 2 Materialized Views phục vụ OLAP, SQL Reports & Dashboard |
-| **Bản sao đối chứng (Mirror)** | PostgreSQL `dwh_staging.benchmark` | Chứa đúng 11 bảng Gold để kiểm tra parity và benchmark công bằng PG vs CH |
+| **Nguồn tác nghiệp (OLTP)** | PostgreSQL `learning_oltp.oltp` | Chứa 11 bảng nghiệp vụ gốc (học viên, khóa học, ghi danh, thanh toán, học bài, làm bài thi...) |
+| **Khu cách ly lỗi (Quarantine)** | PostgreSQL `dwh_staging.quarantine` | Lưu các dòng dữ liệu bị lỗi kèm mã lỗi, lý do và nội dung gốc dạng JSON để đối soát |
+| **Tầng làm sạch (Silver)** | PostgreSQL `dwh_staging.silver` | Lưu dữ liệu đã kiểm tra hợp lệ, chuẩn hóa kiểu dữ liệu và loại bỏ trùng lặp |
+| **Tầng theo dõi trạng thái (Control)** | PostgreSQL `dwh_staging.staging` | Lưu mốc `etl_watermarks`, trạng thái các lần chạy, danh sách thay đổi chờ xử lý và kế hoạch hoán đổi bảng |
+| **Kho tạm kiểm tra (Shadow Build)** | ClickHouse `gold_build` | Dựng toàn bộ bảng Fact/Dimension mới và chạy 123 bước kiểm tra trước khi đưa vào sử dụng |
+| **Kho phân tích chính (Gold)** | ClickHouse `gold` | Lưu 4 bảng Fact, 7 bảng Dimension và 2 bảng tổng hợp sẵn phục vụ báo cáo và Dashboard |
+| **Bản sao đối chứng (Benchmark)** | PostgreSQL `dwh_staging.benchmark` | Chứa cùng 11 bảng giống hệt bên Gold để so sánh tốc độ truy vấn giữa PostgreSQL và ClickHouse |
 
-### Sơ đồ dòng chảy dữ liệu xuyên suốt (End-to-End Lineage)
+### Dòng chảy dữ liệu từ nguồn đến kho phân tích
 
-![Luồng dữ liệu phần 1: OLTP, Watermark và Staging/Quarantine](docs/images/pipeline-flow-1.png)
+![Luồng dữ liệu phần 1: từ OLTP qua kiểm tra Watermark đến Staging và Quarantine](docs/images/pipeline-flow-1.png)
 
-![Luồng dữ liệu phần 2: ClickHouse Shadow Build, Gatekeeper 100% và Kho Gold](docs/images/pipeline-flow-2.png)
+![Luồng dữ liệu phần 2: chuyển sang ClickHouse, kiểm tra 100% tiêu chí và đưa ra Gold](docs/images/pipeline-flow-2.png)
 
 ---
 
 ## 5. Mô hình hóa dữ liệu đa chiều (Galaxy Schema & SCD Type 2)
 
-### 5.1. Ánh xạ từ 11 bảng OLTP sang Galaxy Schema
+### 5.1. Tổ chức 4 bảng sự kiện và 7 bảng chiều dùng chung
 
-Từ 11 bảng giao dịch chuẩn 3NF trong OLTP, dữ liệu được ánh xạ sang **4 bảng Fact** (tương ứng 4 quy trình nghiệp vụ có độ mịn khác nhau) và **7 bảng Dimension dùng chung**:
+Bốn hoạt động chính của hệ thống học trực tuyến (ghi danh, thanh toán, hoàn thành bài giảng và làm bài kiểm tra) có mức độ chi tiết khác nhau: một lượt ghi danh có một giao dịch thanh toán, nhưng có thể gắn với hàng chục bài học và nhiều lần thi. Nếu gộp tất cả vào một bảng sự kiện duy nhất thì số tiền thanh toán sẽ bị cộng lặp lại nhiều lần. Vì thế nhóm tách thành **4 bảng Fact độc lập** và liên kết chung qua **7 bảng Dimension**:
 
-![Sơ đồ ánh xạ dữ liệu từ OLTP sang Galaxy Schema](docs/images/data-modeling.png)
+![Sơ đồ ánh xạ dữ liệu từ 11 bảng OLTP sang Galaxy Schema](docs/images/data-modeling.png)
 
-![Kiến trúc tổng thể Galaxy Schema gồm 4 Fact và 7 Conformed Dimensions](docs/images/galaxy-schema.png)
+![Kiến trúc tổng thể Galaxy Schema gồm 4 Fact và 7 bảng chiều dùng chung](docs/images/galaxy-schema.png)
 
-| Bảng Fact (ClickHouse Engine) | Độ mịn (*Grain*) | Các chiều liên kết (*Conformed Dimensions*) | Chỉ số chính |
+| Bảng Fact (ClickHouse) | Một dòng đại diện cho | Các chiều liên kết | Chỉ số đo lường chính |
 |---|---|---|---|
-| `fact_enrollments` (`ReplacingMergeTree`) | 1 lượt ghi danh (trạng thái mới nhất) | `dim_user`, `dim_course`, `dim_instructor`, `dim_date` (*enrolled* & *completed* — role-playing) | `lessons_completed`, `is_completed` |
-| `fact_payments` (`MergeTree`) | 1 giao dịch thanh toán học phí | `dim_user`, `dim_course`, `dim_instructor`, `dim_payment_method`, `dim_date` | `original_vnd`, `discount_vnd`, `charged_vnd`, `refunded`, `net_vnd` |
-| `fact_lesson_completions` (`MergeTree`) | 1 bài học đã hoàn thành | `dim_user`, `dim_course`, `dim_lesson`, `dim_date` | `time_spent_seconds` |
-| `fact_quiz_attempts` (`MergeTree`) | 1 lần nộp bài kiểm tra | `dim_user`, `dim_course`, `dim_quiz`, `dim_date` | `attempt_number`, `correct_count`, `total_questions`, `is_passed` (≥70%) |
+| `fact_enrollments` (`ReplacingMergeTree`) | 1 lượt ghi danh (luôn giữ trạng thái mới nhất) | Học viên, Khóa học, Giảng viên, Ngày ghi danh & Ngày hoàn thành | Số bài đã học, cờ hoàn thành khóa học |
+| `fact_payments` (`MergeTree`) | 1 giao dịch thanh toán học phí | Học viên, Khóa học, Giảng viên, Phương thức thanh toán, Ngày thanh toán | Giá gốc, giảm giá, thực thu, hoàn tiền, doanh thu thuần |
+| `fact_lesson_completions` (`MergeTree`) | 1 bài giảng đã học xong | Học viên, Khóa học, Bài giảng, Ngày hoàn thành | Thời gian học thực tế (giây) |
+| `fact_quiz_attempts` (`MergeTree`) | 1 lần nộp bài kiểm tra | Học viên, Khóa học, Đề kiểm tra, Ngày làm bài | Lần thử thứ mấy, số câu đúng, tổng câu hỏi, cờ đạt (≥70%) |
 
-### 5.2. Kỹ thuật Fact-to-Fact Drill Across
+### 5.2. Ghép nhiều bảng sự kiện bằng kỹ thuật Drill-Across
 
-Để tổng hợp đồng thời chỉ số từ nhiều bảng sự kiện khác độ mịn (ví dụ: doanh thu từ `fact_payments` và số lượt ghi danh từ `fact_enrollments`) mà không gây bùng nổ tổ hợp dòng (*fan-out*), các truy vấn gom nhóm độc lập trên từng Fact theo khóa chung (`course_sk`, `date_sk`) rồi hợp nhất bằng `UNION DISTINCT` và ghép nối ngoài:
+Khi cần xem doanh thu đi kèm với số lượt ghi danh của từng khóa học theo từng tháng, truy vấn sẽ gom nhóm riêng ở bảng thanh toán và gom nhóm riêng ở bảng ghi danh theo cặp `(course_sk, date_sk)` trước, sau đó mới hợp nhất khóa và ghép lại với nhau để số liệu không bị nhân bản:
 
 ![Kỹ thuật khoan chéo Fact-to-Fact Drill Across](docs/images/drill-across.png)
 
-### 5.3. SCD Type 2 với `ASOF JOIN` và `ReplacingMergeTree`
+### 5.3. Lưu lịch sử học viên (SCD Type 2) với `ASOF JOIN` và cập nhật trạng thái bằng `ReplacingMergeTree`
 
-- **Lịch sử học viên (SCD Type 2):** `dim_user` lưu vết biến động hạng gói (*Free* → *Premium*) và thành phố cư trú theo khoảng thời gian nửa mở `[valid_from, valid_to)` (mốc hiện hành `2100-01-01`). Khi nạp Fact vào ClickHouse, `ASOF LEFT JOIN` định vị chính xác phiên bản `user_sk` có hiệu lực ngay tại thời điểm phát sinh sự kiện với độ phức tạp $O(\log M)$:
+- **Theo dõi thay đổi của học viên (SCD Type 2):** Trong quá trình học, học viên có thể chuyển nơi ở hoặc nâng cấp tài khoản từ `Free` lên `Premium`. Bảng `dim_user` lưu mỗi giai đoạn thành một dòng riêng với khóa đại diện `user_sk` và khoảng thời gian hiệu lực `[valid_from, valid_to)` (mốc kết thúc hiện hành quy ước là `2100-01-01`). Khi nạp dữ liệu vào ClickHouse, hệ thống dùng `ASOF LEFT JOIN` để tra đúng phiên bản học viên đang có hiệu lực ngay tại thời điểm phát sinh giao dịch hoặc bài học, giúp số liệu quá khứ không bị gán nhầm theo thông tin hiện tại:
 
 ![Cơ chế SCD Type 2 và ASOF JOIN theo mốc thời gian sự kiện](docs/images/scd2-asof-join.png)
 
-- **Cập nhật trạng thái ghi danh (`ReplacingMergeTree`):** Do ghi danh thay đổi trạng thái theo tiến trình học, `fact_enrollments` sử dụng `ReplacingMergeTree(updated_at)` giúp chèn phiên bản mới theo lô thay vì `UPDATE` từng dòng đắt đỏ trên kho cột, kết hợp `OPTIMIZE ... FINAL` / dedup trước khi phục vụ:
+- **Cập nhật tiến độ ghi danh bằng `ReplacingMergeTree`:** Một lượt ghi danh sẽ thay đổi trạng thái từ lúc đang học sang lúc hoàn thành. Thay vì chạy lệnh sửa trực tiếp từng dòng vốn rất chậm trên cơ sở dữ liệu lưu theo cột, hệ thống chèn thêm bản ghi mới kèm thời điểm cập nhật mới hơn vào `fact_enrollments` (`ReplacingMergeTree`), sau đó ClickHouse sẽ gộp và chỉ giữ lại phiên bản mới nhất:
 
 ![Cơ chế gộp phiên bản và khử trùng lặp bằng ReplacingMergeTree](docs/images/replacing-mergetree.png)
 
 ---
 
-## 6. Cơ chế chịu lỗi, bảo toàn chất lượng & tính bất biến của Pipeline
+## 6. Cơ chế chịu lỗi & Đảm bảo độ tin cậy của Pipeline
 
-Toàn bộ thiết kế đường ống tập trung đảm bảo **không mất dữ liệu, không trùng lặp số liệu, không ô nhiễm kho Gold và phục hồi được sau sự cố**:
+Nhóm thiết kế pipeline theo hướng phòng vệ chặt chẽ để đảm bảo khi gặp dữ liệu xấu, chạy trùng lịch hoặc bị ngắt đột ngột thì kho phân tích vẫn an toàn:
 
-1. **Khóa phân tán PostgreSQL Advisory Lock (`etl/common.py`):**
-   Ngăn chặn triệt để xung đột ghi đồng thời (*writer/writer*) và bảo vệ phiên đọc (*shared lock* cho báo cáo/dashboard vs *exclusive lock* cho pipeline công bố). Nếu tiến trình bị ngắt kết nối, PostgreSQL tự động giải phóng khóa an toàn.
+1. **Chống chạy chồng chéo bằng khóa Advisory Lock (`etl/common.py`):**  
+   Mỗi khi chạy nạp dữ liệu, pipeline sẽ xin một khóa trên PostgreSQL. Nếu đang có một tiến trình khác chạy dở thì tiến trình đến sau sẽ dừng lại an toàn ngay lập tức. Các lệnh đọc báo cáo hoặc Dashboard dùng khóa chia sẻ để không đọc phải dữ liệu lúc đang hoán đổi bảng. Nếu tiến trình bị tắt đột ngột, kết nối ngắt đi thì khóa cũng tự động được giải phóng.
 
    ![Cơ chế khóa phân tán PostgreSQL Advisory Lock](docs/images/advisory-lock.png)
 
-2. **Transactional Change Journal & Safe Watermark (`oltp/change_journal.sql`, `etl/watermark.py`):**
-   Mọi thay đổi `INSERT`/`UPDATE`/`DELETE` trên OLTP được trigger ghi vào `oltp.change_journal` cùng `txid_current()` và `clock_timestamp()`. ETL chỉ trích xuất các giao dịch có ID nhỏ hơn ngưỡng giao dịch đang mở nhỏ nhất (`safe_xid`), nhờ đó một giao dịch mở lâu (*long-running transaction*) sẽ không làm bỏ sót các bản ghi commit muộn khi một giao dịch sau commit trước:
+2. **Nạp tăng dần an toàn bằng kỹ thuật Watermark (`etl/watermark.py`):**  
+   Mỗi bảng trong `staging.etl_watermarks` ghi lại mốc thời gian và mã bản ghi cuối cùng đã nạp thành công ở lần chạy trước. Ở lần chạy tiếp theo, pipeline chỉ lấy các bản ghi mới hơn mốc này; đồng thời hệ thống kiểm tra ranh giới giao dịch đang mở trên PostgreSQL để tránh trường hợp một giao dịch mở từ trước nhưng commit chậm bị bỏ sót nếu một giao dịch đến sau commit xong trước.
 
-   ![Xử lý giao dịch hoàn tất chậm với Safe Watermark](docs/images/watermark-delayed-commit.png)
+   ![Xử lý giao dịch hoàn tất chậm với kỹ thuật Watermark](docs/images/watermark-delayed-commit.png)
 
-3. **Schema Guard & Khu cách ly Quarantine (`etl/schema_guard.py`, `etl/validator.py`, `etl/stage.py`):**
-   - Kiểm tra hợp đồng cột trước khi trích xuất (*Pre-flight Contract Gate*): thiếu cột bắt buộc hoặc sai kiểu dữ liệu làm pipeline dừng an toàn; cột mới ngoài hợp đồng được bỏ qua không gây vỡ luồng.
-   - Bản ghi mới vi phạm quy tắc (sai định dạng email, số tiền âm, thời gian hoàn thành trước ghi danh...) bị đẩy vào `quarantine.quarantine_records` kèm JSON gốc (**Zero-Crash ETL**). Nếu là bản cập nhật lỗi cho bản ghi đã sạch trước đó, hệ thống **giữ nguyên bản sạch gần nhất trong Silver**. Khi nguồn sửa lại đúng, bản ghi được tiếp nhận lại và đánh dấu đã giải quyết lỗi.
+3. **Kiểm tra hợp đồng dữ liệu và cách ly lỗi vào Quarantine (`etl/schema_guard.py`, `etl/validator.py`, `etl/stage.py`):**  
+   - Trước khi trích xuất, pipeline đối chiếu danh sách cột và kiểu dữ liệu bắt buộc. Nếu nguồn tự ý xóa hoặc đổi kiểu cột quan trọng thì pipeline dừng ngay để bảo vệ kho. Nếu nguồn chỉ thêm cột mới ngoài phạm vi sử dụng thì pipeline bỏ qua và tiếp tục chạy bình thường.
+   - Khi gặp bản ghi vi phạm quy tắc (ví dụ email sai định dạng, số tiền âm, ngày hoàn thành trước ngày ghi danh), hệ thống đẩy riêng dòng lỗi đó vào bảng `quarantine.quarantine_records` kèm nguyên bản JSON và lý do lỗi, trong khi các dòng hợp lệ khác vẫn đi vào kho bình thường. Nếu nguồn sửa lại cho đúng ở lần chạy sau, hệ thống tự nhận lại và đánh dấu lỗi đã được xử lý.
 
-   ![Cơ chế cách ly dữ liệu lỗi Quarantine](docs/images/quarantine-flow.png)
+   ![Cơ chế cách ly dữ liệu lỗi vào Quarantine](docs/images/quarantine-flow.png)
 
-4. **Cổng kiểm toán Fail-Closed (123 kiểm tra trong `etl/validate.py`) & Recoverable Shadow Publication (`etl/load_clickhouse.py`):**
-   Toàn bộ dữ liệu mới được dựng trên database bóng `gold_build`. Hệ thống chỉ hoán đổi nguyên tử sang `gold` sau khi vượt qua **123/123 kiểm tra** (số dòng Silver–Gold, tính duy nhất khóa chính/SK, khóa ngoại không mồ côi, liên tục không chồng lấn SCD Type 2, đối soát tiền thực thu/chiết khấu lệch đúng 0 VND, kiểm tra materialized views và content fingerprint toàn cột). Trước khi hoán đổi bảng, kế hoạch công bố (UUID cũ và mới) được lưu bền vững vào PostgreSQL để có thể hoàn tác hoặc phục hồi an toàn nếu tiến trình bị dừng giữa chừng.
+4. **Dựng kho tạm, kiểm tra 123 tiêu chí và khôi phục khi gặp sự cố (`etl/validate.py`, `etl/load_clickhouse.py`):**  
+   Dữ liệu mới được dựng hoàn chỉnh trong database tạm `gold_build`, chỉ khi vượt qua toàn bộ **123 phép kiểm tra tự động** (khớp số dòng Silver–Gold, không trùng khóa, không có khóa ngoại mồ côi, lịch sử SCD2 liên tục không chồng lấn, tổng doanh thu khớp tuyệt đối 0 đồng sai lệch và khớp mã băm toàn cột) thì mới tiến hành hoán đổi sang `gold`. Kế hoạch hoán đổi được lưu trước xuống PostgreSQL nên nếu quá trình đổi bảng bị dừng giữa chừng, lần chạy sau sẽ tự động kiểm tra và khôi phục về trạng thái nhất quán.
 
 ---
 
 ## 7. Khai thác phân tích (7 truy vấn Q1–Q7, 10 báo cáo R01–R10 & Dashboard)
 
-Mặc dù dữ liệu được sinh tổng hợp, Project vẫn kiểm chứng đầy đủ khả năng phân tích đa chiều thông qua:
+### 7.1. Bảy câu truy vấn phân tích Q1–Q7 (Chương 3 trong báo cáo)
 
-### 7.1. Bộ 7 truy vấn chiến lược Q1–Q7 (Chương 3 trong báo cáo)
-Được cài đặt song song cho cả ClickHouse và PostgreSQL tại `benchmark/sql/`:
+Nhóm viết 7 cặp truy vấn SQL giống nhau về mặt kết quả cho cả ClickHouse và PostgreSQL (nằm trong `benchmark/sql/`) để kiểm chứng mô hình đa chiều và đo tốc độ xử lý:
 
-| Mã | Tên truy vấn | Kỹ thuật OLAP áp dụng | Nội dung trả lời |
+| Mã | Tên truy vấn | Mục đích kiểm chứng | Nội dung trả lời |
 | :---: | :--- | :--- | :--- |
-| **Q1** | `Q1_monthly_revenue` | Aggregation & Time Rollup | Tổng số giao dịch thanh toán và doanh thu thuần (`net_vnd`) theo năm, tháng |
-| **Q2** | `Q2_slice_category` | Slicing & Dicing | Doanh thu thuần và số lượt hoàn tiền Quý 1/2024 cho khóa học mức `beginner`/`intermediate` |
-| **Q3** | `Q3_four_dimensions` | 4-Way Star Schema Join | Phân tích doanh thu đa chiều đồng thời theo năm, danh mục, chuyên môn giảng viên và phương thức thanh toán |
-| **Q4** | `Q4_window_running_total` | Window Function | Doanh thu lũy kế cộng dồn từ đầu năm đến từng tháng (`ROWS UNBOUNDED PRECEDING`) |
-| **Q5** | `Q5_cube` | Multi-dimensional `CUBE` | Khối lập phương đa chiều doanh thu và giao dịch theo toàn bộ tổ hợp (Năm × Danh mục) |
-| **Q6** | `Q6_drill_across` | Fact-to-Fact Drill Across | Đặt cạnh nhau doanh thu (`fact_payments`) và lượt ghi danh/hoàn thành (`fact_enrollments`) theo khóa học |
-| **Q7** | `Q7_learning_full_scan` | Full Scan + `COUNT(DISTINCT)` | Quét toàn bộ bảng hoàn thành bài học (3,6 triệu dòng ở bản đầy đủ), tổng thời lượng học và số học viên duy nhất theo danh mục |
+| **Q1** | `Q1_monthly_revenue` | Gom nhóm theo thời gian | Tổng số lượt thanh toán và doanh thu thuần theo từng năm, tháng |
+| **Q2** | `Q2_slice_category` | Lọc cắt lát theo chiều thời gian & khóa học | Doanh thu thuần và số lượt hoàn tiền trong Quý 1/2024 cho các khóa học cơ bản và trung cấp |
+| **Q3** | `Q3_four_dimensions` | Nối đồng thời 4 bảng chiều | Phân tích doanh thu theo năm, danh mục khóa học, chuyên môn giảng viên và phương thức thanh toán |
+| **Q4** | `Q4_window_running_total` | Hàm cửa sổ (Window Function) | Tính doanh thu cộng dồn qua từng tháng trong năm |
+| **Q5** | `Q5_cube` | Tổng hợp đa chiều `CUBE` | Thống kê doanh thu và số giao dịch theo mọi tổ hợp của Năm và Danh mục khóa học (kèm tổng con và tổng chung) |
+| **Q6** | `Q6_drill_across` | Khoan chéo 2 bảng Fact | Đặt cạnh nhau doanh thu (`fact_payments`) và số lượt ghi danh/hoàn thành (`fact_enrollments`) của từng khóa học |
+| **Q7** | `Q7_learning_full_scan` | Quét toàn bộ bảng lớn + đếm duy nhất | Quét toàn bộ bảng hoàn thành bài học (3,6 triệu dòng ở bộ đầy đủ), tính tổng giờ học và đếm số học viên duy nhất theo từng danh mục |
 
-### 7.2. Bộ 10 báo cáo tự động R01–R10 (`analytics/queries.sql`)
-Xuất ra bộ CSV hoàn chỉnh kèm `manifest.json` và mã băm SHA-256 thông qua `cli.py reports`: `R01_revenue_rollup`, `R02_completion_rate`, `R03_quiz_performance`, `R04_role_playing_dates`, `R05_historical_city`, `R06_top_courses_rank`, `R07_revenue_enrollment_drill_across`, `R08_slice_dice`, `R09_cube`, `R10_learning_time`.
+### 7.2. Mười báo cáo xuất file CSV tự động (`analytics/queries.sql`)
 
-### 7.3. Streamlit Dashboard 6 trang (`demo/app.py`)
-Giao diện trực quan hóa chạy tại `http://localhost:8501` gồm 6 trang (*Overview*, *Finance*, *Learning*, *Quizzes*, *Markets*, *Quality & operations*) với bộ lọc thời gian/danh mục, đối chiếu kỳ trước, tìm kiếm đề kiểm tra, xuất CSV an toàn và màn hình theo dõi trạng thái vận hành/Quarantine.
+Khi chạy `cli.py reports`, hệ thống xuất đủ 10 file CSV kèm file `manifest.json` kiểm tra số dòng và mã băm SHA-256: `R01_revenue_rollup`, `R02_completion_rate`, `R03_quiz_performance`, `R04_role_playing_dates`, `R05_historical_city`, `R06_top_courses_rank`, `R07_revenue_enrollment_drill_across`, `R08_slice_dice`, `R09_cube`, `R10_learning_time`.
+
+### 7.3. Giao diện Streamlit Dashboard 6 trang (`demo/app.py`)
+
+Dashboard chạy tại `http://localhost:8501` gồm 6 trang (*Overview*, *Finance*, *Learning*, *Quizzes*, *Markets*, *Quality & operations*) cho phép lọc theo thời gian, danh mục, xem biểu đồ doanh thu/học tập/thi cử, tìm kiếm bài kiểm tra, tải CSV an toàn và theo dõi trạng thái dữ liệu lỗi trong Quarantine.
 
 ![Tổng quan doanh thu và ghi danh trên Streamlit Dashboard](docs/images/dashboard-overview.jpg)
 
@@ -173,33 +175,33 @@ Giao diện trực quan hóa chạy tại `http://localhost:8501` gồm 6 trang 
 
 ---
 
-## 8. Thực nghiệm kiểm thử Pipeline & Benchmark hiệu năng (ClickHouse vs PostgreSQL)
+## 8. Thực nghiệm kiểm thử Pipeline & Đo kiểm hiệu năng (ClickHouse vs PostgreSQL)
 
-### 8.1. Kiểm chứng thực nghiệm Pipeline qua 3 đợt CSV (Chương 3)
+### 8.1. Kiểm thử vận hành Pipeline qua các đợt dữ liệu (Chương 3)
 
-- **Thiết lập nền tảng (~5,72 triệu dòng nguồn):** Khởi tạo `staging.etl_watermarks` cho toàn bộ 11 bảng với cặp mốc `(last_processed_time, last_processed_id)`:
+- **Khởi tạo bộ dữ liệu nền (~5,72 triệu dòng) và lưu mốc Watermark:** Sau khi chạy nạp toàn phần, bảng `staging.etl_watermarks` ghi nhận đầy đủ mốc thời gian và ID lớn nhất cho 11 bảng nguồn:
 
   ![Trạng thái bảng etl_watermarks sau Full Load](docs/images/exp-watermarks.png)
 
-- **Đợt 1 & Đợt 2 (Nạp tăng dần & khử trùng lặp `ReplacingMergeTree`):** Đợt 1 nạp 100 dòng hợp lệ; Đợt 2 nạp 50 dòng mới + 50 dòng trùng ID cập nhật điểm/hoàn tiền. Truy vấn `fact_quiz_attempts FINAL` tăng chính xác lên `1.000.150` dòng (không nhân đôi dữ liệu):
+- **Kiểm thử Đợt 1 & Đợt 2 (Nạp tăng dần và tự khử trùng lặp):** Đợt 1 nạp thêm 100 bản ghi hợp lệ cho mỗi bảng; Đợt 2 gửi thêm 50 bản ghi mới kèm 50 bản ghi cũ đã nạp ở Đợt 1 nhưng sửa lại điểm số và trạng thái hoàn tiền. Khi truy vấn `fact_quiz_attempts FINAL`, tổng số dòng tăng đúng 50 dòng (từ `1.000.100` lên `1.000.150`), không bị lặp bản ghi:
 
   ![Kết quả khử trùng lặp Đợt 2 trên ClickHouse Gold](docs/images/exp-batch2-dedup.png)
 
-- **Đợt 3 (Tiêm dữ liệu lỗi & cách ly Quarantine):** Tiêm 5 học viên sai định dạng email cùng 50 học viên sạch và 50 lượt thi sạch. Pipeline hoàn tất **Zero-Crash**, 5 bản ghi lỗi bị cô lập nguyên vẹn vào `quarantine.quarantine_records`, 0 bản ghi lỗi lọt vào `gold.dim_user`:
+- **Kiểm thử Đợt 3 (Tiêm dữ liệu bẩn để kiểm tra Quarantine):** Đưa vào 50 học viên hợp lệ, 5 học viên cố ý sai định dạng email và 50 lượt thi hợp lệ. Pipeline vẫn chạy hết bình thường, 5 học viên lỗi bị giữ lại trong `quarantine.quarantine_records` kèm lý do và JSON gốc, còn bảng `gold.dim_user` hoàn toàn không bị lọt bản ghi lỗi nào:
 
-  ![5 bản ghi lỗi bị bắt giữ tại quarantine.quarantine_records](docs/images/exp-batch3-quarantine.png)
+  ![5 bản ghi lỗi bị giữ lại trong quarantine.quarantine_records](docs/images/exp-batch3-quarantine.png)
 
-### 8.2. Kết quả chạy 7 truy vấn Q1–Q7 và Benchmark hiệu năng quy mô lớn
+### 8.2. Kết quả truy vấn Q1–Q7 và so sánh hiệu năng ClickHouse vs PostgreSQL
 
-Minh họa kết quả thực thi trực tiếp truy vấn **Q5 (`CUBE`)** và **Q7 (`Full Scan 3,6M dòng`)** trên ClickHouse:
+Hình ảnh kết quả thực tế khi chạy truy vấn **Q5 (`CUBE`)** và **Q7 (quét 3,6 triệu dòng hoàn thành bài học)** trên ClickHouse:
 
 ![Kết quả truy vấn Q5 CUBE trên ClickHouse](docs/images/exp-q5-cube.png)
 
 ![Kết quả truy vấn Q7 quét 3,6 triệu dòng bài học trên ClickHouse](docs/images/exp-q7-scan.png)
 
-Kết quả đo kiểm hiệu năng lịch sử trên tập dữ liệu lớn (~5,72–5,76 triệu dòng nguồn, trung vị 5 lượt đo sau 2 lượt warm-up trên cùng 11 bảng Gold có đối chiếu mã băm SHA-256 khớp 100%, chi tiết tại [docs/verification/benchmark.md](docs/verification/benchmark.md)):
+Bảng tổng hợp thời gian chạy trung vị (qua 5 lượt đo sau 2 lượt chạy làm nóng trên cùng dữ liệu 11 bảng Gold có mã băm SHA-256 trùng khớp 100%, chi tiết trong [docs/verification/benchmark.md](docs/verification/benchmark.md)):
 
-| Truy vấn | PostgreSQL (median ms) | ClickHouse (median ms) | Tỷ số tăng tốc (PG / CH) |
+| Truy vấn | PostgreSQL (ms) | ClickHouse (ms) | ClickHouse nhanh hơn |
 |---|---:|---:|---:|
 | `Q1_monthly_revenue` | 56.712 | 15.321 | **3.702x** |
 | `Q2_slice_category` | 12.355 | 9.926 | **1.245x** |
@@ -215,42 +217,42 @@ Kết quả đo kiểm hiệu năng lịch sử trên tập dữ liệu lớn (~
 
 ![Biểu đồ tỷ số tăng tốc thực thi PostgreSQL trên ClickHouse](docs/images/bench-speedup.png)
 
-> **Lưu ý về phương pháp đo & phạm vi kiểm chứng:** Benchmark thực hiện trên một máy chủ Docker cục bộ (không cách ly cold-cache, giới hạn RAM của PostgreSQL 2 GiB và ClickHouse 3 GiB khác nhau). Xem thêm [docs/benchmark.md](docs/benchmark.md) và [docs/verification/README.md](docs/verification/README.md) để phân biệt giữa bản đo quy mô lớn lịch sử và bài kiểm chứng nâng cấp ở quy mô nhỏ (`5.000 enrollments`).
+> **Ghi chú về phép đo:** Bài đo thực hiện trên cùng một máy chạy Docker (PostgreSQL giới hạn 2 GiB RAM, ClickHouse giới hạn 3 GiB RAM, không xả cache hệ điều hành). Xem thêm giải thích giới hạn tại [docs/benchmark.md](docs/benchmark.md) và các biên nhận kiểm chứng ở [docs/verification/README.md](docs/verification/README.md).
 
 ---
 
 ## 9. Hướng dẫn cài đặt và chạy
 
 ### Yêu cầu môi trường
-- Linux, macOS hoặc Windows (WSL2 / Docker Desktop chạy Linux containers).
-- **Docker Engine** và **Docker Compose v2** (`docker compose`).
-- Không cần cài đặt PostgreSQL hay ClickHouse trên máy host. (Chỉ cần Python 3 trên host nếu chạy bộ kiểm thử tự động `scripts/verify.py`.)
+- Máy Linux, macOS hoặc Windows (WSL2 / Docker Desktop hỗ trợ Linux containers).
+- Đã cài **Docker Engine** và **Docker Compose v2** (`docker compose`).
+- Không cần cài PostgreSQL hay ClickHouse trên máy cá nhân. (Chỉ cần Python 3 trên máy nếu muốn chạy script kiểm thử tổng thể `scripts/verify.py`.)
 
-### 9.1. Khởi chạy toàn bộ hệ thống (Dữ liệu chuẩn ~5,72 triệu dòng)
+### 9.1. Chạy toàn bộ hệ thống với dữ liệu đầy đủ (~5,72 triệu dòng)
 
-Chạy từ thư mục gốc của repository:
+Mở terminal tại thư mục gốc của repository và chạy lần lượt:
 
 ```sh
-# 1. (Tùy chọn) Sao chép cấu hình mẫu để tùy chỉnh cổng, mật khẩu hoặc giới hạn tài nguyên
+# 1. (Tùy chọn) Tạo file .env nếu muốn đổi cổng, mật khẩu hoặc giới hạn RAM/CPU
 cp .env.example .env
 
-# 2. Khởi động PostgreSQL và ClickHouse
+# 2. Khởi động container PostgreSQL và ClickHouse
 docker compose up -d --wait postgres clickhouse
 
 # 3. Build image Python runner và Streamlit dashboard
 docker compose build runner dashboard
 
-# 4. Chạy toàn trình: setup schema/roles -> sinh 500.000 enrollments (5.722.103 dòng nguồn)
-#    -> Full ETL -> kiểm toán 123 tiêu chí -> xuất 10 báo cáo CSV -> Benchmark PG vs CH
+# 4. Khởi tạo DB, sinh 500.000 lượt ghi danh (5.722.103 dòng nguồn),
+#    chạy Full ETL, kiểm tra 123 tiêu chí, xuất 10 báo cáo CSV và chạy benchmark PG vs CH
 docker compose run --rm runner python cli.py all
 
-# 5. Khởi động Streamlit Dashboard tại http://localhost:8501
+# 5. Bật giao diện Dashboard tại http://localhost:8501
 docker compose --profile demo up -d --wait dashboard
 ```
 
-### 9.2. Chạy thử nhanh với tập dữ liệu nhỏ (Khuyên dùng khi chấm/kiểm thử nhanh)
+### 9.2. Chạy thử nhanh với bộ dữ liệu nhỏ (khuyên dùng khi chấm hoặc test nhanh)
 
-Trên môi trường mới chưa sinh dữ liệu, chạy lệnh sau **thay cho** `cli.py all` mặc định:
+Trên môi trường mới chưa có dữ liệu, dùng lệnh sau **thay cho** `cli.py all` mặc định ở bước 4:
 
 ```sh
 docker compose up -d --wait postgres clickhouse
@@ -259,47 +261,47 @@ docker compose run --rm -e DW_MIN_SOURCE_ROWS=0 runner python cli.py all --enrol
 docker compose --profile demo up -d --wait dashboard
 ```
 
-> Nếu tiếp tục chạy `pipeline` về sau trên tập dữ liệu nhỏ này, hãy đặt `DW_MIN_SOURCE_ROWS=0` trong file `.env` (mặc định ngưỡng bảo vệ là `5000000` dòng cho tập dữ liệu chuẩn).
+> Nếu sau đó bạn chạy thêm `pipeline` trên bộ dữ liệu nhỏ này, nhớ đặt `DW_MIN_SOURCE_ROWS=0` trong file `.env` (mặc định hệ thống kiểm tra tối thiểu `5000000` dòng để bảo vệ bộ dữ liệu đầy đủ).
 
-### 9.3. Nạp tăng dần, kiểm thử lỗi và chẩn đoán vận hành
+### 9.3. Thử nghiệm nạp tăng dần, kiểm tra lỗi và xem tình trạng hệ thống
 
 ```sh
-# Cách A: Tự động sinh thay đổi tổng hợp (insert/update/delete/late commit) vào OLTP
+# Cách 1: Tự động sinh thêm các thay đổi (thêm/sửa/xóa) vào nguồn OLTP
 docker compose run --rm runner python -m demo.seed_incremental
 
-# Cách B: Nạp 3 đợt CSV kịch bản Chương 3 (Batch 1: sạch, Batch 2: trùng lặp, Batch 3: lỗi email)
+# Cách 2: Nạp lần lượt 3 đợt file CSV mẫu trong data/ (Đợt 1 sạch, Đợt 2 trùng ID, Đợt 3 có email lỗi)
 docker compose run --rm runner python demo/load_dataset_to_oltp.py --batch 1
 docker compose run --rm runner python demo/load_dataset_to_oltp.py --batch 2
 docker compose run --rm runner python demo/load_dataset_to_oltp.py --batch 3
 
-# Xử lý nạp tăng dần sang ClickHouse Gold
+# Chạy pipeline ở chế độ nạp tăng dần
 docker compose run --rm runner python cli.py pipeline --mode incremental
 
-# Kiểm tra sức khỏe toàn diện: kết nối, ranh giới phân quyền, publication và open quarantine
+# Kiểm tra tình trạng kết nối, phân quyền, bản công bố Gold và các bản ghi đang nằm trong Quarantine
 docker compose run --rm runner python cli.py doctor
 
-# Xuất lại 10 báo cáo CSV (R01–R10) vào artifacts/reports/
+# Xuất lại 10 báo cáo CSV vào artifacts/reports/
 docker compose run --rm runner python cli.py reports
 
-# Chạy lại benchmark đối chứng 7 truy vấn (Q1–Q7)
+# Chạy lại phần đo benchmark giữa PostgreSQL và ClickHouse
 docker compose run --rm runner python cli.py benchmark --runs 5 --warmups 2
 ```
 
-### 9.4. Chạy bộ kiểm thử tự động toàn diện (Automated Verification & CI)
+### 9.4. Chạy bộ kiểm thử tự động toàn diện
 
-1. **Kiểm chứng End-to-End 12 bước trong môi trường Docker cô lập hoàn toàn** (tự cấp phát cổng trống, tạo volume mới, chạy `cli.py all --enrollments 5000 --runs 3`, unit & integration tests, 14 dashboard unit tests, kịch bản hỏng/khôi phục `tests.scenarios`, 15 kiểm tra live UI/Silver reconciliation và `cli.py doctor`, sau đó tự dừng cụm container):
+1. **Chạy kiểm thử End-to-End 12 bước trên cụm Docker tạo mới hoàn toàn** (tự chọn port trống, tự dựng dữ liệu 5.000 enrollments, chạy ETL, xuất báo cáo, benchmark parity, unit/integration tests, các kịch bản hỏng/khôi phục, kiểm tra dashboard và `doctor`, rồi tự dừng cụm container):
    ```sh
    python3 scripts/verify.py
    ```
-   *(Trên Windows PowerShell: `scripts/verify.ps1`.)*
+   *(Trên Windows PowerShell dùng `scripts/verify.ps1`.)*
 
-2. **Kiểm tra Lint/Format (Ruff) và Unit Tests offline (69 tests):**
+2. **Chạy kiểm tra chuẩn code (Ruff) và 69 unit tests offline:**
    ```sh
    python -m pip install -r requirements.lock.txt -r demo/requirements.lock.txt -r requirements-dev.txt
    python scripts/check.py --fail-on-skip
    ```
 
-3. **Dừng hệ thống (giữ nguyên dữ liệu volume):**
+3. **Dừng các container khi không dùng nữa (vẫn giữ dữ liệu trong volume):**
    ```sh
    docker compose --profile demo stop
    ```
@@ -310,107 +312,99 @@ docker compose run --rm runner python cli.py benchmark --runs 5 --warmups 2
 
 ```text
 .
-├── cli.py                       # Điểm vào CLI thống nhất: setup, generate, pipeline, validate, reports, benchmark, doctor, all
-├── docker-compose.yml           # Định nghĩa 4 service: postgres, clickhouse, runner, dashboard
-├── Dockerfile                   # Multi-stage Docker build (Python 3.12) cho runner và dashboard
-├── .env.example                 # Cấu hình mẫu (cổng loopback, mật khẩu demo, giới hạn RAM/CPU)
-├── pyproject.toml               # Cấu hình Ruff lint/format
-├── requirements.txt             # Thư viện Python cho ETL & Benchmark
-├── requirements.lock.txt        # Phiên bản ghim cho runner
-├── requirements-dev.txt         # Công cụ kiểm tra tĩnh (ruff)
-├── SECURITY.md                  # Phạm vi bảo mật và giới hạn triển khai cục bộ
-├── .github/workflows/smoke.yml  # GitHub Actions CI: static checks + fresh-volume verification
+├── cli.py                       # Cổng chạy lệnh chính: setup, generate, pipeline, validate, reports, benchmark, doctor, all
+├── docker-compose.yml           # Cấu hình 4 dịch vụ: postgres, clickhouse, runner, dashboard
+├── Dockerfile                   # Đóng gói image Python 3.12 cho runner và dashboard
+├── .env.example                 # File mẫu các biến môi trường (cổng, mật khẩu, RAM/CPU)
+├── pyproject.toml               # Cấu hình kiểm tra code (Ruff)
+├── requirements.txt             # Danh sách thư viện Python cho ETL & Benchmark
+├── requirements.lock.txt        # Phiên bản thư viện đã khóa cho runner
+├── requirements-dev.txt         # Công cụ kiểm tra code (ruff)
+├── SECURITY.md                  # Lưu ý bảo mật khi chạy cục bộ
+├── .github/workflows/smoke.yml  # Cấu hình GitHub Actions chạy kiểm thử tự động
 ├── .streamlit/config.toml       # Cấu hình giao diện Streamlit
 │
-├── oltp/                        # Nguồn tác nghiệp OLTP (PostgreSQL learning_oltp)
-│   ├── schema.sql               # DDL 11 bảng chuẩn hóa 3NF trong schema oltp
-│   ├── change_journal.sql       # Bảng nhật ký thay đổi và trigger ghi nhận giao dịch OLTP
-│   └── generate_data.py         # Bộ sinh dữ liệu tổng hợp (mặc định 500.000 enrollments / 5.72M dòng)
+├── oltp/                        # Cơ sở dữ liệu nguồn OLTP (PostgreSQL learning_oltp)
+│   ├── schema.sql               # Tạo 11 bảng chuẩn hóa 3NF trong schema oltp
+│   ├── change_journal.sql       # Trigger ghi nhận thay đổi phát sinh trên OLTP
+│   └── generate_data.py         # Script sinh dữ liệu mẫu (mặc định 500.000 enrollments / 5.72M dòng)
 │
-├── etl/                         # Đường ống ETL, kiểm soát chất lượng & điều phối
-│   ├── config.py                # Đọc cấu hình kết nối, giới hạn CPU/bộ nhớ và ngưỡng kiểm soát
-│   ├── common.py                # Kết nối DB, PostgreSQL Advisory Lock, ghi JSON manifest nguyên tử
-│   ├── bootstrap.py             # Khởi tạo database, 3 roles phân quyền tối thiểu, triggers và DDL
-│   ├── schema_guard.py          # Kiểm soát hợp đồng schema và ép kiểu an toàn
-│   ├── validator.py             # Kiểm tra quy tắc nghiệp vụ cấp bản ghi
-│   ├── watermark.py             # Quản lý checkpoint & safe_xid cho nạp tăng dần
-│   ├── extract.py               # Trích xuất theo lô và đọc change journal
-│   ├── stage.py                 # Điều phối nạp Silver và cách ly bản ghi lỗi sang Quarantine
-│   ├── transform_gold.py        # Chuyển đổi Silver → ClickHouse Gold (SCD2, ASOF JOIN, ReplacingMergeTree)
-│   ├── load_clickhouse.py       # Dựng kho bóng gold_build và công bố nguyên tử sang gold
-│   ├── validate.py              # Cổng kiểm toán Fail-Closed (123 kiểm tra + content fingerprints)
-│   ├── integrity.py             # Kiểm tra toàn vẹn UUID và nội dung các bảng Gold
-│   ├── pipeline.py              # Điều phối toàn trình Full / Incremental Load và phục hồi sau lỗi
-│   └── doctor.py                # Chẩn đoán sức khỏe kết nối, phân quyền, quarantine và publication
+├── etl/                         # Mã nguồn pipeline ETL & kiểm soát chất lượng
+│   ├── config.py                # Đọc cấu hình kết nối và tham số chạy
+│   ├── common.py                # Kết nối DB, khóa Advisory Lock, ghi file trạng thái an toàn
+│   ├── bootstrap.py             # Tạo database, phân quyền role, gắn trigger và dựng bảng ban đầu
+│   ├── schema_guard.py          # Kiểm tra cấu trúc cột và ép kiểu dữ liệu an toàn
+│   ├── validator.py             # Kiểm tra quy tắc hợp lệ trên từng bản ghi
+│   ├── watermark.py             # Đọc và cập nhật mốc Watermark cho nạp tăng dần
+│   ├── extract.py               # Đọc dữ liệu mới từ OLTP theo từng lô
+│   ├── stage.py                 # Nạp dữ liệu sạch vào Silver và tách dòng lỗi sang Quarantine
+│   ├── transform_gold.py        # Biến đổi từ Silver sang mô hình Gold (SCD2, ASOF JOIN, ReplacingMergeTree)
+│   ├── load_clickhouse.py       # Dựng kho tạm gold_build và hoán đổi sang gold
+│   ├── validate.py              # Chạy 123 kiểm tra tự động trước khi công bố dữ liệu
+│   ├── integrity.py             # Kiểm tra UUID và mã băm nội dung các bảng Gold
+│   ├── pipeline.py              # Điều phối chạy Full / Incremental Load và khôi phục khi gặp lỗi
+│   └── doctor.py                # Kiểm tra nhanh sức khỏe toàn hệ thống
 │
-├── dw/ddl/                      # DDL tầng Staging, Control và Gold Warehouse
-│   ├── staging_schema.sql       # DDL các schema staging, silver, quarantine
-│   ├── control_schema.sql       # Bảng trạng thái run, pending changes, tombstones và publication plan
-│   ├── gold_schema.sql          # DDL 7 bảng Dimension và 4 bảng Fact trong ClickHouse
-│   ├── load_gold.sql            # Truy vấn ánh xạ và nạp dữ liệu từ Silver sang Gold
-│   ├── materialized_views.sql   # Bảng tổng hợp và Materialized Views trên ClickHouse
-│   └── aggregate_feeds.sql      # Quản lý feed tổng hợp khi hoán đổi bảng công bố
+├── dw/ddl/                      # Các file SQL định nghĩa bảng Staging, Control và Gold
+│   ├── staging_schema.sql       # Tạo các bảng cho schema staging, silver và quarantine
+│   ├── control_schema.sql       # Bảng lưu lịch sử chạy, bản ghi chờ và kế hoạch hoán đổi
+│   ├── gold_schema.sql          # Tạo 7 bảng Dimension và 4 bảng Fact trên ClickHouse
+│   ├── load_gold.sql            # Các câu SQL ánh xạ dữ liệu từ Silver sang Gold
+│   ├── materialized_views.sql   # Bảng tổng hợp tính sẵn trên ClickHouse
+│   └── aggregate_feeds.sql      # Quản lý luồng cập nhật bảng tổng hợp khi đổi bảng Gold
 │
-├── analytics/                   # Khai thác báo cáo phân tích kinh doanh
-│   ├── queries.sql              # 10 câu truy vấn phân tích R01–R10
-│   └── reports.py               # Xuất trọn bộ 10 báo cáo CSV kèm manifest và mã băm SHA-256
+├── analytics/                   # Bộ báo cáo phân tích
+│   ├── queries.sql              # 10 câu truy vấn báo cáo R01–R10
+│   └── reports.py               # Xuất 10 file CSV kèm manifest và mã băm SHA-256
 │
-├── benchmark/                   # Đo kiểm hiệu năng đối chứng ClickHouse vs PostgreSQL
-│   ├── postgres_schema.sql      # Lược đồ bản sao đối chứng 11 bảng Gold trên PostgreSQL
-│   ├── queries.py               # Thực thi & chuẩn hóa đối chiếu kết quả đa tập (multiset parity)
-│   ├── run_benchmark.py         # Chạy benchmark luân phiên Q1–Q7, đối chiếu SHA-256 11 bảng
-│   ├── evidence.py              # Xuất gói bằng chứng benchmark bất biến (JSON/CSV/Markdown)
-│   └── sql/                     # 14 file SQL tương đương cho 7 truy vấn Q1–Q7 trên PG và CH
+├── benchmark/                   # Bộ đo kiểm hiệu năng ClickHouse vs PostgreSQL
+│   ├── postgres_schema.sql      # Tạo 11 bảng đối chứng bên PostgreSQL
+│   ├── queries.py               # Chạy và đối chiếu kết quả giữa 2 hệ quản trị
+│   ├── run_benchmark.py         # Thực thi luân phiên Q1–Q7, so sánh mã băm SHA-256 từng bảng
+│   ├── evidence.py              # Xuất kết quả đo dưới dạng JSON, CSV và Markdown
+│   └── sql/                     # 14 file SQL cho 7 truy vấn Q1–Q7 (bản PostgreSQL và ClickHouse)
 │
-├── demo/                        # Giao diện Streamlit Dashboard & Công cụ tạo/nạp dữ liệu mẫu
-│   ├── app.py                   # Ứng dụng Streamlit 6 trang phân tích & vận hành
-│   ├── data.py                  # Truy vấn đọc Gold an toàn theo khóa chia sẻ & đối soát
-│   ├── charts.py                # Biểu đồ trực quan hóa chỉ số
-│   ├── presentation.py          # Định dạng nhãn, tiền tệ VND và xuất CSV an toàn
-│   ├── styles.css               # Tùy chỉnh giao diện Dashboard
+├── demo/                        # Dashboard Streamlit và các script nạp dữ liệu thử nghiệm
+│   ├── app.py                   # Ứng dụng Streamlit gồm 6 trang phân tích và vận hành
+│   ├── data.py                  # Các hàm truy vấn Gold phục vụ Dashboard
+│   ├── charts.py                # Vẽ biểu đồ trực quan hóa
+│   ├── presentation.py          # Định dạng số liệu, tiền tệ VND và xuất CSV an toàn
+│   ├── styles.css               # File CSS tùy chỉnh giao diện Dashboard
 │   ├── requirements*.txt        # Thư viện Python cho container dashboard
-│   ├── seed_incremental.py      # Sinh biến động tăng dần vào OLTP
-│   ├── generate_csv_datasets.py # Sinh bộ dữ liệu kiểm thử 3 đợt (data/batch_1..3)
-│   └── load_dataset_to_oltp.py  # Nạp dữ liệu CSV từ data/batch_X vào OLTP
+│   ├── seed_incremental.py      # Sinh thêm dữ liệu thay đổi để test nạp tăng dần
+│   ├── generate_csv_datasets.py # Sinh sẵn 3 bộ CSV mẫu trong thư mục data/
+│   └── load_dataset_to_oltp.py  # Nạp từng đợt CSV từ data/batch_1..3 vào OLTP
 │
-├── data/                        # 3 bộ CSV mẫu (batch_1, batch_2, batch_3) phục vụ kiểm thử nạp & lỗi
-├── docker/                      # Script khởi tạo PostgreSQL (init-databases.sql) và cấu hình ClickHouse (clickhouse.xml)
+├── data/                        # 3 bộ CSV mẫu (batch_1, batch_2, batch_3) dùng cho kiểm thử Chương 3
+├── docker/                      # File cấu hình khởi tạo PostgreSQL và ClickHouse
 │
-├── scripts/                     # Công cụ kiểm tra chất lượng & kiểm thử tự động
-│   ├── check.py                 # Chạy Ruff lint/format và bộ unittest (offline / integration)
-│   ├── verify.py                # Tự động dựng cụm Docker cô lập và chạy kiểm thử 12 bước
-│   └── verify.ps1               # Wrapper chạy verify.py trên Windows PowerShell
+├── scripts/                     # Script chạy kiểm tra tự động
+│   ├── check.py                 # Chạy Ruff kiểm tra code và bộ unittest
+│   ├── verify.py                # Chạy kiểm thử toàn hệ thống 12 bước trong môi trường Docker riêng
+│   └── verify.ps1               # Script gọi verify.py trên Windows PowerShell
 │
-├── tests/                       # Bộ kiểm thử tự động toàn diện
-│   ├── test_*.py                # Unit tests (CLI, config, domains, schema guard, pipeline, reliability, evidence, dashboard)
-│   ├── scenarios.py             # Kịch bản kiểm thử chịu lỗi, late commits, schema drift, deletes & crash recovery
-│   ├── dashboard_check.py       # Kiểm tra live dashboard 6 trang & đối soát số liệu với PostgreSQL Silver
+├── tests/                       # Bộ test tự động
+│   ├── test_*.py                # Các bài unit test kiểm tra từng module
+│   ├── scenarios.py             # Các kịch bản giả lập lỗi (ngắt giữa chừng, sai schema, xóa dữ liệu, late commit...)
+│   ├── dashboard_check.py       # Kiểm tra Dashboard chạy thực tế và đối khớp số liệu với Silver
 │   └── check_cube_parity.py     # Kiểm tra đối khớp kết quả CUBE giữa ClickHouse và PostgreSQL
 │
-└── docs/                        # Tài liệu thiết kế, vận hành, hướng dẫn thực nghiệm & bằng chứng kiểm thử
-    ├── architecture.md          # Kiến trúc phân tầng và ranh giới dữ liệu
-    ├── mapping.md               # Bảng ánh xạ nguồn OLTP → đích Gold
-    ├── data_dictionary.md       # Từ điển dữ liệu đầy đủ
-    ├── data_contract.md         # Hợp đồng dữ liệu và 3 khiên phòng thủ Schema Drift
-    ├── data_lineage.md          # Bản đồ dòng chảy dữ liệu
-    ├── data_quality.md          # Đặc tả quy tắc chất lượng và Quarantine
+└── docs/                        # Tài liệu mô tả thiết kế, hướng dẫn thực nghiệm và hình ảnh
+    ├── architecture.md          # Mô tả chi tiết kiến trúc phân tầng
+    ├── mapping.md               # Bảng ánh xạ cột từ OLTP sang Gold
+    ├── data_dictionary.md       # Từ điển dữ liệu các bảng
+    ├── data_contract.md         # Hợp đồng dữ liệu và xử lý thay đổi schema
+    ├── data_lineage.md          # Dòng chảy dữ liệu chi tiết
+    ├── data_quality.md          # Quy tắc kiểm tra chất lượng và Quarantine
     ├── data_catalog.md          # Danh mục dữ liệu
-    ├── oltp_schema.md           # Mô tả chi tiết 11 bảng OLTP
-    ├── quy_trinh_mo_hinh_hoa_silver_sang_gold.md # Luồng biến đổi Silver → Gold bằng Mermaid
-    ├── kiem_thu_chiu_loi_va_tang_dan.md          # Hướng dẫn kiểm thử 3 batch CSV
-    ├── huong_dan_thuc_thi_chuong_3.md            # Hướng dẫn thực thi bạch hóa Chương 3
-    ├── commands_chuong_3.md                      # Tập lệnh copy-paste thực thi Chương 3
-    ├── benchmark.md             # Phương pháp luận & giới hạn benchmark
-    ├── operations.md            # Hướng dẫn vận hành
-    ├── runbook.md               # Sổ tay xử lý sự cố và khôi phục
-    ├── images/                  # Sơ đồ kiến trúc, ảnh thực nghiệm Chương 3 và ảnh Dashboard
-    └── verification/            # Kết quả nghiệm thu và bằng chứng benchmark đã kiểm chứng
+    ├── oltp_schema.md           # Mô tả 11 bảng OLTP nguồn
+    ├── quy_trinh_mo_hinh_hoa_silver_sang_gold.md # Giải thích từng bước biến đổi Silver sang Gold
+    ├── kiem_thu_chiu_loi_va_tang_dan.md          # Hướng dẫn kiểm thử với 3 đợt CSV
+    ├── huong_dan_thuc_thi_chuong_3.md            # Hướng dẫn kiểm chứng trực tiếp trên DB ở Chương 3
+    ├── commands_chuong_3.md                      # Tập lệnh thực hành Chương 3
+    ├── benchmark.md             # Giải thích cách đo và giới hạn của benchmark
+    ├── operations.md            # Ghi chú vận hành hệ thống
+    ├── runbook.md               # Hướng dẫn xử lý sự cố và khôi phục
+    ├── images/                  # Hình ảnh sơ đồ, kết quả thực nghiệm và giao diện Dashboard
+    └── verification/            # Kết quả nghiệm thu và số liệu benchmark lưu trữ
 ```
-
----
-
-## 11. Tài liệu tham khảo & Kiểm chứng
-
-- **Hồ sơ thiết kế & từ điển:** [Kiến trúc](docs/architecture.md) · [Ánh xạ nguồn–đích](docs/mapping.md) · [Từ điển dữ liệu](docs/data_dictionary.md) · [Hợp đồng dữ liệu](docs/data_contract.md) · [Chất lượng dữ liệu](docs/data_quality.md) · [Runbook vận hành](docs/runbook.md) · [Bảo mật](SECURITY.md)
-- **Hướng dẫn thực hành chi tiết:** [Thực thi bạch hóa Chương 3](docs/huong_dan_thuc_thi_chuong_3.md) · [Tập lệnh Chương 3](docs/commands_chuong_3.md) · [Kiểm thử 3 batch CSV](docs/kiem_thu_chiu_loi_va_tang_dan.md)
-- **Bằng chứng kiểm thử:** [docs/verification/README.md](docs/verification/README.md) và [docs/verification/benchmark.md](docs/verification/benchmark.md)
