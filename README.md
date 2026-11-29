@@ -2,6 +2,8 @@
 
 [![Warehouse checks](https://github.com/TamDaE2k5/data_warehouse_4_e-learning/actions/workflows/smoke.yml/badge.svg)](https://github.com/TamDaE2k5/data_warehouse_4_e-learning/actions/workflows/smoke.yml)
 
+> [English version (README.en.md)](README.en.md)
+
 **Project môn Kho dữ liệu (`DAE1408`)** — Xây dựng hệ thống kho dữ liệu phân tích cho nền tảng học trực tuyến (*E-Learning*) theo mô hình phân tầng từ **PostgreSQL (OLTP và vùng đệm Staging/Silver/Quarantine)** sang **ClickHouse (Kho phân tích Gold)** và hiển thị qua **Streamlit Dashboard**.
 
 ---
