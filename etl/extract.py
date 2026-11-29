@@ -42,11 +42,7 @@ def batches(source, table: str, columns: list, key: str, watermark: tuple):
         condition = f"WHERE (updated_at, {key}) > (%s, %s)" if watermark else ""
 
         # Câu lệnh SQL chọn đích danh danh sách cột và sắp xếp toàn phần đơn điệu
-        sql = (
-            f"SELECT {','.join(columns)} FROM oltp.{table} "
-            f"{condition} "
-            f"ORDER BY updated_at, {key}"
-        )
+        sql = f"SELECT {','.join(columns)} FROM oltp.{table} {condition} ORDER BY updated_at, {key}"
 
         # Thực thi truy vấn trên server PostgreSQL
         reader.execute(sql, watermark or ())

@@ -42,53 +42,61 @@ def generate_all_datasets():
         cities = ["Ha Noi", "Ho Chi Minh", "Da Nang", "Can Tho"]
         for i in range(1, 101):
             uid = 50000 + i
-            w.writerow([
-                uid,
-                f"Học viên Mẫu {uid}",
-                f"student_{uid}@example.com",
-                cities[i % 4],
-                "VN",
-                "2024-01-01 08:00:00",
-            ])
+            w.writerow(
+                [
+                    uid,
+                    f"Học viên Mẫu {uid}",
+                    f"student_{uid}@example.com",
+                    cities[i % 4],
+                    "VN",
+                    "2024-01-01 08:00:00",
+                ]
+            )
 
     # 1.2 user_history.csv (600001 - 600100)
     with (b1_dir / "user_history.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow([
-            "history_id",
-            "user_id",
-            "full_name",
-            "email",
-            "city",
-            "country",
-            "valid_from",
-            "valid_to",
-        ])
+        w.writerow(
+            [
+                "history_id",
+                "user_id",
+                "full_name",
+                "email",
+                "city",
+                "country",
+                "valid_from",
+                "valid_to",
+            ]
+        )
         for i in range(1, 101):
             uid = 50000 + i
             hid = 600000 + i
-            w.writerow([
-                hid,
-                uid,
-                f"Học viên Mẫu {uid}",
-                f"student_{uid}@example.com",
-                cities[i % 4],
-                "VN",
-                "2024-01-01 08:00:00",
-                "2100-01-01 00:00:00",
-            ])
+            w.writerow(
+                [
+                    hid,
+                    uid,
+                    f"Học viên Mẫu {uid}",
+                    f"student_{uid}@example.com",
+                    cities[i % 4],
+                    "VN",
+                    "2024-01-01 08:00:00",
+                    "2100-01-01 00:00:00",
+                ]
+            )
 
     # 1.3 enrollments.csv (500001 - 500100)
     with (b1_dir / "enrollments.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow([
-            "enrollment_id",
-            "user_id",
-            "course_id",
-            "enrolled_at",
-            "completed_at",
-            "lessons_completed",
-        ])
+        w.writerow(
+            [
+                "enrollment_id",
+                "user_id",
+                "course_id",
+                "enrolled_at",
+                "completed_at",
+                "lessons_completed",
+            ]
+        )
         for i in range(1, 101):
             eid = 500000 + i
             uid = 50000 + i
@@ -98,51 +106,57 @@ def generate_all_datasets():
     # 1.4 payments.csv (500001 - 500100)
     with (b1_dir / "payments.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow([
-            "payment_id",
-            "enrollment_id",
-            "user_id",
-            "course_id",
-            "method_id",
-            "transaction_id",
-            "paid_at",
-            "original_vnd",
-            "discount_vnd",
-            "charged_vnd",
-            "refunded",
-        ])
+        w.writerow(
+            [
+                "payment_id",
+                "enrollment_id",
+                "user_id",
+                "course_id",
+                "method_id",
+                "transaction_id",
+                "paid_at",
+                "original_vnd",
+                "discount_vnd",
+                "charged_vnd",
+                "refunded",
+            ]
+        )
         for i in range(1, 101):
             pid = 500000 + i
             eid = 500000 + i
             uid = 50000 + i
             cid = (i % 100) + 1
             mid = (i % 3) + 1
-            w.writerow([
-                pid,
-                eid,
-                uid,
-                cid,
-                mid,
-                f"TXN-BATCH1-{pid}",
-                "2024-01-10 09:05:00",
-                250000,
-                50000,
-                200000,
-                0,
-            ])
+            w.writerow(
+                [
+                    pid,
+                    eid,
+                    uid,
+                    cid,
+                    mid,
+                    f"TXN-BATCH1-{pid}",
+                    "2024-01-10 09:05:00",
+                    250000,
+                    50000,
+                    200000,
+                    0,
+                ]
+            )
 
     # 1.5 lesson_completions.csv (3600001 - 3600100)
     with (b1_dir / "lesson_completions.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow([
-            "completion_id",
-            "enrollment_id",
-            "user_id",
-            "course_id",
-            "lesson_id",
-            "completed_at",
-            "time_spent_seconds",
-        ])
+        w.writerow(
+            [
+                "completion_id",
+                "enrollment_id",
+                "user_id",
+                "course_id",
+                "lesson_id",
+                "completed_at",
+                "time_spent_seconds",
+            ]
+        )
         for i in range(1, 101):
             cid_comp = 3600000 + i
             eid = 500000 + i
@@ -154,36 +168,40 @@ def generate_all_datasets():
     # 1.6 quiz_attempts.csv (1010201 - 1010300)
     with (b1_dir / "quiz_attempts.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow([
-            "attempt_id",
-            "enrollment_id",
-            "user_id",
-            "course_id",
-            "quiz_id",
-            "attempt_number",
-            "attempted_at",
-            "correct_count",
-            "total_questions",
-            "time_spent_seconds",
-        ])
+        w.writerow(
+            [
+                "attempt_id",
+                "enrollment_id",
+                "user_id",
+                "course_id",
+                "quiz_id",
+                "attempt_number",
+                "attempted_at",
+                "correct_count",
+                "total_questions",
+                "time_spent_seconds",
+            ]
+        )
         for i in range(1, 101):
             aid = 1010200 + i
             eid = 500000 + i
             uid = 50000 + i
             cid = (i % 100) + 1
             qid = cid
-            w.writerow([
-                aid,
-                eid,
-                uid,
-                cid,
-                qid,
-                1,
-                "2024-02-10 16:30:00",
-                16,
-                20,
-                650,
-            ])
+            w.writerow(
+                [
+                    aid,
+                    eid,
+                    uid,
+                    cid,
+                    qid,
+                    1,
+                    "2024-02-10 16:30:00",
+                    16,
+                    20,
+                    650,
+                ]
+            )
 
     print("✓ Đã sinh xong Batch 1 (Safe Baseline): 6 bảng x 100 dòng CSV")
 
@@ -196,18 +214,20 @@ def generate_all_datasets():
     # 2.1 quiz_attempts.csv (50 dòng mới + 50 dòng trùng ID của Batch 1)
     with (b2_dir / "quiz_attempts.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow([
-            "attempt_id",
-            "enrollment_id",
-            "user_id",
-            "course_id",
-            "quiz_id",
-            "attempt_number",
-            "attempted_at",
-            "correct_count",
-            "total_questions",
-            "time_spent_seconds",
-        ])
+        w.writerow(
+            [
+                "attempt_id",
+                "enrollment_id",
+                "user_id",
+                "course_id",
+                "quiz_id",
+                "attempt_number",
+                "attempted_at",
+                "correct_count",
+                "total_questions",
+                "time_spent_seconds",
+            ]
+        )
         # 50 bản ghi MỚI (lần thi thứ 2 của các enrollment 1..50)
         for i in range(1, 51):
             aid = 1010300 + i
@@ -215,18 +235,20 @@ def generate_all_datasets():
             uid = 50000 + i
             cid = (i % 100) + 1
             qid = cid
-            w.writerow([
-                aid,
-                eid,
-                uid,
-                cid,
-                qid,
-                2,
-                "2024-02-15 10:00:00",
-                19,
-                20,
-                580,
-            ])
+            w.writerow(
+                [
+                    aid,
+                    eid,
+                    uid,
+                    cid,
+                    qid,
+                    2,
+                    "2024-02-15 10:00:00",
+                    19,
+                    20,
+                    580,
+                ]
+            )
 
         # 50 bản ghi TRÙNG LẶP ID của Batch 1 (cố ý gửi lại với điểm số cải thiện)
         for i in range(1, 51):
@@ -235,35 +257,39 @@ def generate_all_datasets():
             uid = 50000 + i
             cid = (i % 100) + 1
             qid = cid
-            w.writerow([
-                aid,
-                eid,
-                uid,
-                cid,
-                qid,
-                1,
-                "2024-02-20 18:00:00",
-                20,
-                20,
-                999,
-            ])
+            w.writerow(
+                [
+                    aid,
+                    eid,
+                    uid,
+                    cid,
+                    qid,
+                    1,
+                    "2024-02-20 18:00:00",
+                    20,
+                    20,
+                    999,
+                ]
+            )
 
     # 2.2 payments.csv (50 dòng trùng lặp cập nhật trạng thái hoàn tiền)
     with (b2_dir / "payments.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow([
-            "payment_id",
-            "enrollment_id",
-            "user_id",
-            "course_id",
-            "method_id",
-            "transaction_id",
-            "paid_at",
-            "original_vnd",
-            "discount_vnd",
-            "charged_vnd",
-            "refunded",
-        ])
+        w.writerow(
+            [
+                "payment_id",
+                "enrollment_id",
+                "user_id",
+                "course_id",
+                "method_id",
+                "transaction_id",
+                "paid_at",
+                "original_vnd",
+                "discount_vnd",
+                "charged_vnd",
+                "refunded",
+            ]
+        )
         for i in range(1, 51):
             pid = 500000 + i  # TRÙNG ID ĐỢT 1
             eid = 500000 + i
@@ -271,19 +297,21 @@ def generate_all_datasets():
             cid = (i % 100) + 1
             mid = (i % 3) + 1
             # Đổi trạng thái thành hoàn tiền (refunded = 1)
-            w.writerow([
-                pid,
-                eid,
-                uid,
-                cid,
-                mid,
-                f"TXN-BATCH1-{pid}",
-                "2024-01-10 09:05:00",
-                250000,
-                50000,
-                200000,
-                1,
-            ])
+            w.writerow(
+                [
+                    pid,
+                    eid,
+                    uid,
+                    cid,
+                    mid,
+                    f"TXN-BATCH1-{pid}",
+                    "2024-01-10 09:05:00",
+                    250000,
+                    50000,
+                    200000,
+                    1,
+                ]
+            )
 
     print(
         "✓ Đã sinh xong Batch 2 (Incremental + Duplicates): 50 attempts mới + 50 attempts trùng + 50 payments cập nhật trạng thái"
@@ -302,14 +330,16 @@ def generate_all_datasets():
         # 50 users SẠCH
         for i in range(1, 51):
             uid = 50100 + i
-            w.writerow([
-                uid,
-                f"Học viên Batch 3 {uid}",
-                f"student_{uid}@example.com",
-                "Ha Noi",
-                "VN",
-                "2024-03-01 09:00:00",
-            ])
+            w.writerow(
+                [
+                    uid,
+                    f"Học viên Batch 3 {uid}",
+                    f"student_{uid}@example.com",
+                    "Ha Noi",
+                    "VN",
+                    "2024-03-01 09:00:00",
+                ]
+            )
 
         # 5 users CỐ TÌNH SAI ĐỊNH DẠNG EMAIL
         bad_users = [
@@ -325,36 +355,40 @@ def generate_all_datasets():
     # 3.2 quiz_attempts.csv (50 attempts sạch đi kèm)
     with (b3_dir / "quiz_attempts.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow([
-            "attempt_id",
-            "enrollment_id",
-            "user_id",
-            "course_id",
-            "quiz_id",
-            "attempt_number",
-            "attempted_at",
-            "correct_count",
-            "total_questions",
-            "time_spent_seconds",
-        ])
+        w.writerow(
+            [
+                "attempt_id",
+                "enrollment_id",
+                "user_id",
+                "course_id",
+                "quiz_id",
+                "attempt_number",
+                "attempted_at",
+                "correct_count",
+                "total_questions",
+                "time_spent_seconds",
+            ]
+        )
         for i in range(51, 101):
             aid = 1010350 + (i - 50)
             eid = 500000 + i
             uid = 50000 + i
             cid = (i % 100) + 1
             qid = cid
-            w.writerow([
-                aid,
-                eid,
-                uid,
-                cid,
-                qid,
-                2,
-                "2024-03-05 14:00:00",
-                17,
-                20,
-                710,
-            ])
+            w.writerow(
+                [
+                    aid,
+                    eid,
+                    uid,
+                    cid,
+                    qid,
+                    2,
+                    "2024-03-05 14:00:00",
+                    17,
+                    20,
+                    710,
+                ]
+            )
 
     print(
         "✓ Đã sinh xong Batch 3 (Chaos Fault): 50 users sạch + 5 users lỗi email + 50 attempts sạch"

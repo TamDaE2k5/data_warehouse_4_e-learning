@@ -223,7 +223,7 @@ classDiagram
 
 ## 4. Phả hệ ở Cấp độ Cột & Các Phép Biến Đổi Nghiệp Vụ (Column-Level Lineage)
 
-Dưới đây là chi tiết các thuật toán biến đổi dữ liệu được áp dụng trong [dw/ddl/load_gold.sql](file:///run/media/tamdae/04C8A69DC8A68C8C/Users/LENOVO/Documents/TL_Kỳ_1_năm_4/Data_Warehouse/btl/dw/ddl/load_gold.sql):
+Dưới đây là chi tiết các thuật toán biến đổi dữ liệu được áp dụng trong [dw/ddl/load_gold.sql](../dw/ddl/load_gold.sql):
 
 ### 4.1 Khóa Thay Thế Phân Dải (Surrogate Key Ranges)
 Để đảm bảo khóa thay thế không bao giờ bị đụng độ giữa các bảng và giúp phân biệt nguồn gốc dữ liệu khi kiểm toán:

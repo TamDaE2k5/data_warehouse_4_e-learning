@@ -1,11 +1,12 @@
 # TẬP LỆNH THỰC THI BẠCH HÓA CHƯƠNG 3 (COMMANDS PLAYBOOK)
-> File hướng dẫn chi tiết bản chất kỹ thuật: [huong_dan_thuc_thi_chuong_3.md](file:///run/media/tamdae/04C8A69DC8A68C8C/Users/LENOVO/Documents/TL_Kỳ_1_năm_4/Data_Warehouse/rebuild/huong_dan_thuc_thi_chuong_3.md)
+> File hướng dẫn chi tiết bản chất kỹ thuật: [huong_dan_thuc_thi_chuong_3.md](huong_dan_thuc_thi_chuong_3.md)
 
 ```bash
 # ==============================================================================
 # BƯỚC 0: CHUYỂN VÀO THƯ MỤC DỰ ÁN VÀ KHỞI ĐỘNG HẠ TẦNG
 # ==============================================================================
-cd /run/media/tamdae/04C8A69DC8A68C8C/Users/LENOVO/Documents/TL_Kỳ_1_năm_4/Data_Warehouse/rebuild
+# Di chuyển vào thư mục gốc của repository:
+# cd <duong-dan-toi-thu-muc-du-an>
 
 # 0.1 Khởi động các container PostgreSQL và ClickHouse
 docker compose up -d --wait postgres clickhouse
@@ -227,8 +228,8 @@ docker compose run --rm runner python cli.py reports
 # 8.2 Chạy benchmark đo tốc độ ClickHouse vs PostgreSQL
 docker compose run --rm runner python cli.py benchmark --runs 5
 
-# 8.3 Chạy bộ kiểm thử toàn diện
-docker compose run --rm runner pytest tests/
+# 8.3 Chạy bộ kiểm thử tự động (Unit & DB Integration Tests)
+docker compose run --rm runner python scripts/check.py --skip-style --integration
 
 # ==============================================================================
 # BƯỚC 9: DỌN DẸP HẠ TẦNG KHI KẾT THÚC

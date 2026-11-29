@@ -1,19 +1,30 @@
 # Online Learning Warehouse
 
-[![Warehouse checks](https://github.com/longieoo/online-learning-warehouse/actions/workflows/smoke.yml/badge.svg)](https://github.com/longieoo/online-learning-warehouse/actions/workflows/smoke.yml)
+[![Warehouse checks](https://github.com/TamDaE2k5/data_warehouse_4_e-learning/actions/workflows/smoke.yml/badge.svg)](https://github.com/TamDaE2k5/data_warehouse_4_e-learning/actions/workflows/smoke.yml)
 
-A PostgreSQL-to-ClickHouse warehouse for exploring course revenue, enrollments, learning activity and assessment results. It includes incremental ingestion, historical learner attribution, a fail-closed quality gate, recoverable publication, SQL reports and an English Streamlit dashboard.
+> [Tài liệu tiếng Việt (README.md)](README.md)
 
-The project runs locally with Docker and generates its own synthetic data. It is a runnable learning and portfolio project; it contains no real learner records.
+A PostgreSQL-to-ClickHouse warehouse for exploring course revenue, enrollments, learning activity and assessment results. Developed as the **Data Warehouse (DAE1408)** course project by **Group 8** at **Posts and Telecommunications Institute of Technology (PTIT)** under the supervision of **Dr. Nguyen Thi Thu Hien**.
+
+It includes incremental ingestion, historical learner attribution, a fail-closed quality gate, recoverable publication, SQL reports and a Streamlit dashboard. The project runs locally with Docker and generates its own synthetic data; it contains no real learner records.
 
 ![Revenue and enrollment overview](docs/images/dashboard-overview.jpg)
+
+## Team Members & Responsibilities
+
+| No. | Full Name | Student ID | Responsibility | Contribution |
+| :---: | :--- | :---: | :--- | :---: |
+| 1 | Chu Minh Đạt | `B23DCKD011` | Multidimensional data modeling (Galaxy Schema, SCD Type 2) | 100% |
+| 2 | Nguyễn Hoàng Long | `B23DCKD039` | Infrastructure & platform setup (Docker, PostgreSQL, ClickHouse) | 100% |
+| 3 | Nghiêm Đình Tâm | `B23DCKD059` | ETL pipeline development (Watermark, Schema Guard, Quarantine) | 100% |
+| 4 | Nguyễn Đình Ước | `B23DCKD079` | System testing and query performance benchmarking | 100% |
 
 ## What you can explore
 
 - Revenue before and after discounts and refunds, by month, category, instructor and payment method.
 - Enrollment cohorts and completion rates, with explicit date and denominator definitions.
 - Completed lessons, time spent and quiz attempts without confusing activity counts with distinct learners.
-- Learner geography at the time of an event, including changes of address.
+- Learner geography at the time of an event, including changes of address (SCD Type 2 + `ASOF JOIN`).
 - Publication history, unresolved rejected records and quality results.
 
 The analytical model is a Galaxy schema: **four fact tables and seven conformed dimensions**. Individual facts keep their own grain; combined reports aggregate separately before joining. [Architecture](docs/architecture.md) explains the model and its boundaries.
@@ -129,7 +140,7 @@ Storage comparison covers the same eleven tables and records auxiliary ClickHous
 | `dw/ddl/` | Gold schema, history mapping and aggregate feeds |
 | `analytics/` | Ten analytical queries and complete CSV-set export |
 | `benchmark/` | Equivalent SQL, parity, timing and coherent evidence publication |
-| `demo/` | English dashboard, data access, charts and presentation |
+| `demo/` | Streamlit dashboard, data access, charts and presentation |
 | `tests/` | Offline, database, UI and destructive isolated regressions |
 | `scripts/` | Strict checks and safe cross-platform verification |
 | `docs/` | Architecture, mapping, dictionary, operations and dated evidence |

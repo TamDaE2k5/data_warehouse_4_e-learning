@@ -8,11 +8,10 @@
 ## 🧭 PHẦN 1: KHỞI ĐỘNG HẠ TẦNG & CÁCH KẾT NỐI VÀO CÁC SERVICE
 
 ### 1.1 Khởi động các container máy chủ CSDL
-Tại thư mục `rebuild`, mở Terminal và chạy:
+Tại thư mục gốc của dự án, mở Terminal và chạy:
 ```bash
-cd /run/media/tamdae/04C8A69DC8A68C8C/Users/LENOVO/Documents/TL_Kỳ_1_năm_4/Data_Warehouse/rebuild
 docker compose up -d --wait postgres clickhouse
-docker compose build runner
+docker compose build runner dashboard
 ```
 
 ### 1.2 Cách kết nối tương tác trực tiếp (Interactive Shell) vào các Service

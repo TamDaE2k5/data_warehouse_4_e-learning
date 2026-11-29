@@ -24,16 +24,11 @@ Cách sử dụng dòng lệnh:
 import argparse
 import csv
 import sys
-from pathlib import Path
 from contextlib import closing
+from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
-
-from etl.common import pg_connect
-
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DATA_DIR = ROOT_DIR / "data"
 
 # Thứ tự nạp các bảng để đảm bảo không vi phạm ràng buộc khóa ngoại (Foreign Keys)
 TABLE_ORDER = [
@@ -117,14 +112,17 @@ def load_batch(batch_num: int):
     Tham số:
       - batch_num (int): Số thứ tự đợt cần nạp (1, 2, hoặc 3).
     """
+    if str(ROOT_DIR) not in sys.path:
+        sys.path.insert(0, str(ROOT_DIR))
+
+    from etl.common import pg_connect
+
     batch_dir = DATA_DIR / f"batch_{batch_num}"
     if not batch_dir.exists():
         raise FileNotFoundError(f"Thư mục {batch_dir} không tồn tại!")
 
     print("\n" + "=" * 80)
-    print(
-        f"📥 BẮT ĐẦU NẠP DỮ LIỆU TỪ '{batch_dir.name}' VÀO POSTGRESQL (SCHEMA OLTP)"
-    )
+    print(f"📥 BẮT ĐẦU NẠP DỮ LIỆU TỪ '{batch_dir.name}' VÀO POSTGRESQL (SCHEMA OLTP)")
     print("=" * 80)
 
     total_loaded = 0
@@ -163,18 +161,14 @@ def load_batch(batch_num: int):
                 vals = [row[c] if row[c] != "" else None for c in all_cols]
                 cur.execute(sql, vals)
 
-            print(
-                f"  ✓ [{table}]: Đã nạp thành công {len(rows):>3} dòng từ {csv_path.name}"
-            )
+            print(f"  ✓ [{table}]: Đã nạp thành công {len(rows):>3} dòng từ {csv_path.name}")
             total_loaded += len(rows)
 
     print("-" * 80)
     print(
         f"🎉 TỔNG KẾT: Đã nạp xong {total_loaded} bản ghi của Batch {batch_num} vào PostgreSQL 'learning_oltp'!"
     )
-    print(
-        f"👉 Bước tiếp theo: Hãy chạy lệnh ETL Pipeline để xử lý dữ liệu từ PostgreSQL sang Gold:"
-    )
+    print("👉 Bước tiếp theo: Hãy chạy lệnh ETL Pipeline để xử lý dữ liệu từ PostgreSQL sang Gold:")
     mode = "full" if batch_num == 1 else "incremental"
     print(f"   docker compose run --rm runner python cli.py pipeline --mode {mode}")
     print("=" * 80 + "\n")

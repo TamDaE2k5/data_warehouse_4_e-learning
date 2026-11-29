@@ -110,7 +110,7 @@ CREATE TABLE quarantine.quarantine_records (
 
 ## 5. Chi tiết 116 Cổng Kiểm Toán Chất Lượng (116 Automated Quality Gates)
 
-Trước khi dữ liệu được công bố chính thức ra kho `gold`, hàm [etl/validate.py](file:///run/media/tamdae/04C8A69DC8A68C8C/Users/LENOVO/Documents/TL_Kỳ_1_năm_4/Data_Warehouse/btl/etl/validate.py) thực thi tự động **116 bài kiểm tra**:
+Trước khi dữ liệu được công bố chính thức ra kho `gold`, hàm [etl/validate.py](../etl/validate.py) thực thi tự động các bài kiểm tra chất lượng:
 
 ```mermaid
 pie title Phân bổ 116 Chỉ tiêu Kiểm toán Chất lượng

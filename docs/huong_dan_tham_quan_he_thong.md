@@ -538,7 +538,7 @@ docker compose run --rm runner python cli.py validate
 ---
 *Tài liệu thuộc bộ hồ sơ kỹ thuật Online Learning Data Warehouse v2.0.*  
 *Xem thêm:*
-- [data_quality.md](file:///run/media/tamdae/04C8A69DC8A68C8C/Users/LENOVO/Documents/TL_Kỳ_1_năm_4/Data_Warehouse/btl/docs/data_quality.md) - Cẩm nang 116 Tiêu Chí Chất Lượng Dữ Liệu
-- [data_lineage.md](file:///run/media/tamdae/04C8A69DC8A68C8C/Users/LENOVO/Documents/TL_Kỳ_1_năm_4/Data_Warehouse/btl/docs/data_lineage.md) - Bản Đồ Dòng Chảy Dữ Liệu Từ Đầu Đến Cuối
-- [data_catalog.md](file:///run/media/tamdae/04C8A69DC8A68C8C/Users/LENOVO/Documents/TL_Kỳ_1_năm_4/Data_Warehouse/btl/docs/data_catalog.md) - Từ Điển Danh Mục Dữ Liệu Doanh Nghiệp
-- [data_contract.md](file:///run/media/tamdae/04C8A69DC8A68C8C/Users/LENOVO/Documents/TL_Kỳ_1_năm_4/Data_Warehouse/btl/docs/data_contract.md) - Hợp Đồng Dữ Liệu Giữa OLTP & DWH
+- [data_quality.md](data_quality.md) - Cẩm nang Tiêu Chí Chất Lượng Dữ Liệu
+- [data_lineage.md](data_lineage.md) - Bản Đồ Dòng Chảy Dữ Liệu Từ Đầu Đến Cuối
+- [data_catalog.md](data_catalog.md) - Từ Điển Danh Mục Dữ Liệu Doanh Nghiệp
+- [data_contract.md](data_contract.md) - Hợp Đồng Dữ Liệu Giữa OLTP & DWH

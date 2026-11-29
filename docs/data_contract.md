@@ -55,7 +55,7 @@ Cơ sở dữ liệu tác nghiệp `learning_oltp` cam kết cung cấp tối th
 
 Hợp đồng dữ liệu không phải là tài liệu nằm trên giấy mà được **kiểm tra tự động bằng code** ở dòng đầu tiên trước khi trích xuất bất kỳ dòng dữ liệu nào.
 
-Đoạn mã thực thi trong [etl/stage.py](file:///run/media/tamdae/04C8A69DC8A68C8C/Users/LENOVO/Documents/TL_Kỳ_1_năm_4/Data_Warehouse/btl/etl/stage.py#L48-L56):
+Đoạn mã thực thi trong [etl/stage.py](../etl/stage.py):
 ```python
 # 1. Đọc danh sách cột kỳ vọng từ schema Staging
 writer.execute("""
@@ -108,7 +108,7 @@ flowchart TD
 
 1. **Khi Nguồn Xóa / Đổi Tên Cột:** Bị chặn đứng bởi **Khiên 1 (Pre-flight Gate)**. Pipeline dừng lại an toàn, bảo vệ tính bất biến của bản Gold hiện tại.
 2. **Khi Nguồn Thêm Cột Mới (ví dụ: `mobile_phone`, `device_type`):** Nhờ **Khiên 2 (Explicit Column Selection)**, câu lệnh trích xuất chỉ đọc chính xác danh sách cột trong hợp đồng: `SELECT payment_id, enrollment_id, paid_at... FROM oltp.payments`. Cột mới thêm ở nguồn không làm ảnh hưởng hay gây lỗi cho tiến trình nạp.
-3. **Khi Nguồn Có Bản Ghi Sai Kiểu (ví dụ: chuỗi `abc` trong cột tiền):** Nhờ **Khiên 3 (Safe Type Casting)** trong [etl/schema_guard.py](file:///run/media/tamdae/04C8A69DC8A68C8C/Users/LENOVO/Documents/TL_Kỳ_1_năm_4/Data_Warehouse/btl/etl/schema_guard.py), dòng bị lỗi được gán mã `ERR_SCHEMA_TYPE_MISMATCH` và đưa sang bảng `quarantine_records`, còn hàng trăm ngàn dòng sạch khác vẫn được nạp thành công vào kho dữ liệu.
+3. **Khi Nguồn Có Bản Ghi Sai Kiểu (ví dụ: chuỗi `abc` trong cột tiền):** Nhờ **Khiên 3 (Safe Type Casting)** trong [etl/schema_guard.py](../etl/schema_guard.py), dòng bị lỗi được gán mã `ERR_SCHEMA_TYPE_MISMATCH` và đưa sang bảng `quarantine_records`, còn hàng trăm ngàn dòng sạch khác vẫn được nạp thành công vào kho dữ liệu.
 
 ---
 
