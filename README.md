@@ -230,7 +230,21 @@ Bảng tổng hợp thời gian chạy trung vị (qua 5 lượt đo sau 2 lư�
 - Đã cài **Docker Engine** và **Docker Compose v2** (`docker compose`).
 - Không cần cài PostgreSQL hay ClickHouse trên máy cá nhân. (Chỉ cần Python 3 trên máy nếu muốn chạy script kiểm thử tổng thể `scripts/verify.py`.)
 
-### 9.1. Chạy toàn bộ hệ thống với dữ liệu đầy đủ (~5,72 triệu dòng)
+### 9.1. Chạy thử nhanh với bộ dữ liệu nhỏ (khuyên dùng khi test nhanh)
+
+Trên môi trường mới chưa có dữ liệu, dùng lệnh sau **thay cho** `cli.py all` mặc định ở bước 4:
+
+```sh
+docker compose up -d --wait postgres clickhouse
+docker compose build runner dashboard
+docker compose run --rm -e DW_MIN_SOURCE_ROWS=0 runner python cli.py all --enrollments 5000 --runs 3
+docker compose --profile demo up -d --wait dashboard
+```
+
+> Nếu sau đó chạy thêm `pipeline` trên bộ dữ liệu nhỏ này, nhớ đặt `DW_MIN_SOURCE_ROWS=0` trong file `.env` (mặc định hệ thống kiểm tra tối thiểu `5000000` dòng để bảo vệ bộ dữ liệu đầy đủ).
+
+
+### 9.2. Chạy toàn bộ hệ thống với dữ liệu đầy đủ (~5,72 triệu dòng)
 
 Mở terminal tại thư mục gốc của repository và chạy lần lượt:
 
@@ -251,19 +265,6 @@ docker compose run --rm runner python cli.py all
 # 5. Bật giao diện Dashboard tại http://localhost:8501
 docker compose --profile demo up -d --wait dashboard
 ```
-
-### 9.2. Chạy thử nhanh với bộ dữ liệu nhỏ (khuyên dùng khi chấm hoặc test nhanh)
-
-Trên môi trường mới chưa có dữ liệu, dùng lệnh sau **thay cho** `cli.py all` mặc định ở bước 4:
-
-```sh
-docker compose up -d --wait postgres clickhouse
-docker compose build runner dashboard
-docker compose run --rm -e DW_MIN_SOURCE_ROWS=0 runner python cli.py all --enrollments 5000 --runs 3
-docker compose --profile demo up -d --wait dashboard
-```
-
-> Nếu sau đó bạn chạy thêm `pipeline` trên bộ dữ liệu nhỏ này, nhớ đặt `DW_MIN_SOURCE_ROWS=0` trong file `.env` (mặc định hệ thống kiểm tra tối thiểu `5000000` dòng để bảo vệ bộ dữ liệu đầy đủ).
 
 ### 9.3. Thử nghiệm nạp tăng dần, kiểm tra lỗi và xem tình trạng hệ thống
 
@@ -307,6 +308,79 @@ docker compose run --rm runner python cli.py benchmark --runs 5 --warmups 2
    ```sh
    docker compose --profile demo stop
    ```
+
+### 9.5. Truy cập trực tiếp PostgreSQL & ClickHouse để tự kiểm tra dữ liệu và chạy truy vấn
+
+Khi container `postgres` và `clickhouse` đang chạy, người dùng có thể vào trực tiếp từng cơ sở dữ liệu để tự khám phá bảng và chạy thử các câu truy vấn SQL:
+
+#### A. Truy cập PostgreSQL (chưa có giao diện web mặc định, thao tác qua `psql` trong container)
+
+```sh
+# 1. Vào database nguồn OLTP (learning_oltp)
+docker compose exec -it postgres psql -U learning -d learning_oltp
+```
+Một số lệnh/truy vấn mẫu bên trong `learning_oltp`:
+```sql
+\dt oltp.*                                           -- Liệt kê 11 bảng nguồn
+SELECT count(*) FROM oltp.enrollments;               -- Đếm số lượt ghi danh
+SELECT count(*) FROM oltp.lesson_completions;        -- Đếm số lượt hoàn thành bài học
+\q                                                   -- Thoát psql
+```
+
+```sh
+# 2. Vào database trung chuyển (dwh_staging: staging, silver, quarantine)
+docker compose exec -it postgres psql -U learning_stage -d dwh_staging
+```
+Một số lệnh/truy vấn mẫu bên trong `dwh_staging`:
+```sql
+\dt staging.*                                        -- Xem các bảng điều phối & watermark
+\dt silver.*                                         -- Xem 11 bảng dữ liệu đã làm sạch
+SELECT table_name, last_processed_time, last_processed_id
+FROM staging.etl_watermarks ORDER BY table_name;     -- Kiểm tra mốc Watermark
+SELECT table_name, source_id, error_code, rejection_reason
+FROM quarantine.quarantine_records LIMIT 10;         -- Xem các bản ghi lỗi bị cách ly
+\q
+```
+
+#### B. Truy cập ClickHouse Gold (`clickhouse-client` và giao diện Web UI)
+
+- **Giao diện Web (ClickHouse Play):** Mở trình duyệt tại **`http://localhost:58123/play`** (cổng `58123` trên máy host ánh xạ tới cổng `8123` trong container; đăng nhập với user `learning`, password `local_learning_demo`).
+- **Truy cập dòng lệnh trong container:**
+```sh
+docker compose exec -it clickhouse clickhouse-client -u learning --password local_learning_demo -d gold
+```
+Một số câu truy vấn mẫu để tự kiểm chứng trong ClickHouse (`gold`):
+```sql
+SHOW TABLES;                                         -- Xem 4 Fact, 7 Dimension và các bảng tổng hợp
+
+-- Kiểm tra lịch sử SCD Type 2 của học viên user_id = 5 (chuyển thành phố)
+SELECT user_sk, user_id, city, valid_from, valid_to, is_current
+FROM dim_user WHERE user_id = 5 ORDER BY valid_from;
+
+-- Thử chạy Q1: Doanh thu thuần theo năm, tháng
+SELECT d.year, d.month, count(*) AS payments, sum(f.net_vnd) AS net_vnd
+FROM fact_payments f JOIN dim_date d ON f.date_sk = d.date_sk
+GROUP BY d.year, d.month ORDER BY d.year, d.month;
+
+-- Thử chạy Q5: Khối lập phương CUBE Năm × Danh mục
+SELECT d.year, CAST(c.category AS String) AS category, sum(f.net_vnd) AS net_vnd, count(*) AS transactions
+FROM fact_payments f
+JOIN dim_date d ON f.date_sk = d.date_sk
+JOIN dim_course c ON f.course_sk = c.course_sk
+GROUP BY CUBE(d.year, CAST(c.category AS String))
+ORDER BY d.year, category;
+
+-- Thử chạy Q7: Quét bảng hoàn thành bài học & đếm học viên duy nhất
+SELECT c.category, count(*) AS completed_lessons,
+       round(sum(f.time_spent_seconds) / 3600.0, 1) AS total_study_hours,
+       count(DISTINCT u.user_id) AS distinct_learners
+FROM fact_lesson_completions f
+JOIN dim_course c ON f.course_sk = c.course_sk
+JOIN dim_user u ON f.user_sk = u.user_sk
+GROUP BY c.category ORDER BY c.category;
+
+exit;
+```
 
 ---
 

@@ -308,6 +308,79 @@ docker compose run --rm runner python cli.py benchmark --runs 5 --warmups 2
    docker compose --profile demo stop
    ```
 
+### 9.5. Connecting Directly to PostgreSQL & ClickHouse to Explore Queries
+
+While `postgres` and `clickhouse` are running, you can inspect tables and execute SQL queries directly inside either engine:
+
+#### A. Accessing PostgreSQL (`psql` inside the container)
+
+```sh
+# 1. Connect to the operational source database (learning_oltp)
+docker compose exec -it postgres psql -U learning -d learning_oltp
+```
+Sample commands inside `learning_oltp`:
+```sql
+\dt oltp.*                                           -- List the 11 OLTP tables
+SELECT count(*) FROM oltp.enrollments;               -- Count enrollments
+SELECT count(*) FROM oltp.lesson_completions;        -- Count lesson completions
+\q                                                   -- Exit psql
+```
+
+```sh
+# 2. Connect to the staging database (dwh_staging: staging, silver, quarantine)
+docker compose exec -it postgres psql -U learning_stage -d dwh_staging
+```
+Sample commands inside `dwh_staging`:
+```sql
+\dt staging.*                                        -- List control & watermark tables
+\dt silver.*                                         -- List the 11 cleaned Silver tables
+SELECT table_name, last_processed_time, last_processed_id
+FROM staging.etl_watermarks ORDER BY table_name;     -- Inspect Watermark checkpoints
+SELECT table_name, source_id, error_code, rejection_reason
+FROM quarantine.quarantine_records LIMIT 10;         -- Inspect quarantined records
+\q
+```
+
+#### B. Accessing ClickHouse Gold (`clickhouse-client` & Web UI)
+
+- **Web UI (ClickHouse Play):** Open **`http://localhost:58123/play`** in your browser (host port `58123` maps to container port `8123`; sign in with user `learning`, password `local_learning_demo`).
+- **Interactive CLI inside the container:**
+```sh
+docker compose exec -it clickhouse clickhouse-client -u learning --password local_learning_demo -d gold
+```
+Sample queries to explore ClickHouse (`gold`):
+```sql
+SHOW TABLES;                                         -- List 4 facts, 7 dimensions, and summary tables
+
+-- Inspect SCD Type 2 history for learner user_id = 5 (city change)
+SELECT user_sk, user_id, city, valid_from, valid_to, is_current
+FROM dim_user WHERE user_id = 5 ORDER BY valid_from;
+
+-- Run Q1: Monthly net revenue
+SELECT d.year, d.month, count(*) AS payments, sum(f.net_vnd) AS net_vnd
+FROM fact_payments f JOIN dim_date d ON f.date_sk = d.date_sk
+GROUP BY d.year, d.month ORDER BY d.year, d.month;
+
+-- Run Q5: Multi-dimensional CUBE by Year × Category
+SELECT d.year, CAST(c.category AS String) AS category, sum(f.net_vnd) AS net_vnd, count(*) AS transactions
+FROM fact_payments f
+JOIN dim_date d ON f.date_sk = d.date_sk
+JOIN dim_course c ON f.course_sk = c.course_sk
+GROUP BY CUBE(d.year, CAST(c.category AS String))
+ORDER BY d.year, category;
+
+-- Run Q7: Full lesson scan & distinct learner count
+SELECT c.category, count(*) AS completed_lessons,
+       round(sum(f.time_spent_seconds) / 3600.0, 1) AS total_study_hours,
+       count(DISTINCT u.user_id) AS distinct_learners
+FROM fact_lesson_completions f
+JOIN dim_course c ON f.course_sk = c.course_sk
+JOIN dim_user u ON f.user_sk = u.user_sk
+GROUP BY c.category ORDER BY c.category;
+
+exit;
+```
+
 ---
 
 ## 10. Source Code Structure
